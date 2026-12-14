@@ -29,6 +29,13 @@ function simulation(team=1, flags={},links={}) {
     until(act){for(let i=0;i<500;i++){if(st.boss.action===act)return;advance(.025);}assert.fail('no '+act);},
     break(){assert(domain);domain=false;fight.broken();}};
 }
+const face=simulation();
+face.players[0].z=.22;
+face.until('line');
+assert(face.b.mark.z< -1.7,'step back before winding up');
+const lock=JSON.stringify(face.b.mark);
+face.players[0].x=4;face.advance(1.3);
+assert.equal(JSON.stringify(face.b.mark),lock,'warning must not track a sidestepping player');
 const solo=simulation();
 assert.equal(solo.b.hp,420);
 for(let i=0;i<70;i++)solo.hit();

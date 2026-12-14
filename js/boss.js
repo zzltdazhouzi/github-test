@@ -175,6 +175,19 @@
       a.path=null;a.speed=0;
       b.mark=m;
     }
+    // 贴脸时退至能看见起跑动作的位置。只在预警前走小步，不能把已锁定的警戒区挪到玩家脚下。
+    function giveSpace(a,p,dist,room,dt) {
+      var dir=dist<.02?a.yaw||0:Math.atan2(p.x-a.x,p.z-a.z);
+      var step=Math.min(room-dist,2.5*dt);
+      var turns=[0,.84,-.84,1.43,-1.43];
+      for(var i=0;i<turns.length;i++){
+        var x=a.x-Math.sin(dir+turns[i])*step,z=a.z-Math.cos(dir+turns[i])*step;
+        if(!host.clearWalk(a.x,a.z,x,z,.26,false)||!host.clearWalk(x,z,p.x,p.z,.025,false,.05))continue;
+        a.path=null;a.x=x;a.z=z;
+        return true;
+      }
+      return false;
+    }
     function tick(a,w,dt,moveTo,N) {
       var b=st.boss,t=time(),players=list();
       a.alert=true;
@@ -186,7 +199,11 @@
         var last=b.lastSeen && (t-b.lastSeen.t<6 || N.dist(a,b.lastSeen.x,b.lastSeen.z)>0.9) ? b.lastSeen : null;
         if (b.shield) last=null;
         var gx=last?last.x:search[0],gz=last?last.z:search[1];
-        if ((b.shield||dist>1.35) && N.dist(a,gx,gz)>0.4) {
+        var room=b.phase===3?2.9:2.25;
+        if(!b.shield&&p&&dist<room-.08){
+          a.speed=giveSpace(a,p,dist,room,dt)?1.35:0;
+          a.pose=a.speed?'walk':'talk';
+        } else if ((b.shield||dist>room+.24) && N.dist(a,gx,gz)>0.4) {
           moveTo(a,gx,gz,(b.shield?4.4:b.phase===3?3.35:2.93)*(st.endless.affix?.id==='nitro'?1.12:1),dt);
           a.pose='chase';
         } else {a.speed=0;a.pose='talk';}
@@ -205,7 +222,7 @@
         a.speed=0;a.pose='slip';
         if(done)track(b.phase===3?2.35:1.65);
       } else if (b.action==='line') {
-        a.speed=0;a.pose='talk';a.yaw=Math.atan2(mark.dx,mark.dz);
+        a.speed=0;a.pose='brace';a.yaw=Math.atan2(mark.dx,mark.dz);
         if(done)cue('rush',1.3,'别站在红线上');
       } else if (b.action==='rush') {
         a.pose='chase';a.speed=8.8;
@@ -220,7 +237,7 @@
         }
         if(done || mark.step>=mark.len-0.001)rest(3.35);
       } else if(b.action==='soup'||b.action==='blast') {
-        a.pose='talk';a.speed=0;
+        a.pose=b.action==='soup'?'eat':'shockwave';a.speed=0;
         if(done) {
           var blast=b.action==='blast';
           if(blast&&st.run&&st.run.unlock&&st.run.unlock.backupCard&&!b.usedCard){

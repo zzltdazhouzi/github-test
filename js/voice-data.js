@@ -438,9 +438,9 @@
   V.addLines({
     clown_chase_1:   { who: 'clown', text: '不准下班！货架还没舔干净呢，回来干活！', emo: 'angry', act: 'act2', trigger: '追逐阶段', scene: '追击' },
     clown_chase_2:   { who: 'clown', text: '敢跑？！我今天就让你见识一下什么叫67连锁老板的压迫感！', emo: 'furious', act: 'act2', trigger: '追逐加速', scene: '追击' },
-    clown_boss_p1:   { who: 'clown', text: '小样，还撬我仓库锁？看我把讲师也吹出来陪你练练！', emo: 'arrogant', act: 'act4', trigger: 'BossP1', scene: 'Boss战' },
-    clown_boss_p2:   { who: 'clown', text: '67餐厅领域展开！今天谁不点碗大面，谁就别想出这个大门！', emo: 'manic', act: 'act4', trigger: 'BossP2', scene: 'Boss战' },
-    clown_boss_p3:   { who: 'clown', text: '你小子拿过期牛奶糊我脸？！老子红温了！保安、讲师全给我上！', emo: 'furious', act: 'act4', trigger: 'BossP3', scene: 'Boss战' },
+    clown_boss_p1:   { who: 'clown', text: '收银台清场。站在红线上的，算你加班！', emo: 'arrogant', act: 'act4', trigger: 'BossP1', scene: 'Boss战' },
+    clown_boss_p2:   { who: 'clown', text: '那碗面谁都别动！今天的营业额全押在里面了。', emo: 'manic', act: 'act4', trigger: 'BossP2', scene: 'Boss战' },
+    clown_boss_p3:   { who: 'clown', text: '最后一次广播。没打卡的，给我站好了！', emo: 'furious', act: 'act4', trigger: 'BossP3', scene: 'Boss战' },
     clown_slime:     { who: 'clown', text: '哎呀滑了滑了！这啥牌子酸奶这么粘啊！', emo: 'panic', act: 'act4', trigger: '粘液失衡', scene: 'Boss战' },
     clown_surrender: { who: 'clown', text: '行行行，姑奶奶算我怕了！大门钥匙给你，快骑你那小电驴滚蛋吧！', emo: 'defeated', act: 'act4', trigger: 'Boss投降', scene: 'Boss战' },
 

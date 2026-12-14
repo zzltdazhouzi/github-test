@@ -1086,6 +1086,67 @@
   }
 
   /* ==================== 小丑：绿发紫衣、白脸黑眼圈红鼻红唇、肥胖、车载大喇叭 ==================== */
+  // 围裙贴合肚子的曲面，下缘垂在腿前。把织纹、商标、口袋和工牌画进一张贴图。
+  function managerApron(torso) {
+    var c=mk(512,768),g=c.getContext('2d'),r=rng(6701);
+    g.fillStyle='#164646';g.fillRect(0,0,512,768);
+    g.fillStyle='rgba(231,243,226,.11)';
+    for(var x=16;x<512;x+=16)g.fillRect(x,0,1.5,768);
+    g.fillStyle='#edbf74';g.fillRect(0,0,512,17);g.fillRect(0,720,512,7);
+    g.fillRect(0,730,512,17);
+    g.fillStyle='#e7b566';g.fillRect(17,0,3,768);g.fillRect(492,0,3,768);
+    g.strokeStyle='#d2c39a';g.lineWidth=2;g.setLineDash([6,5]);g.strokeRect(27,27,458,681);
+    g.save();g.translate(322,95);g.rotate(-.08);
+    g.fillStyle='#fcf0c8';g.fillRect(-111,-48,222,96);
+    g.fillStyle='#b43823';g.fillRect(-111,-48,58,96);
+    g.textAlign='center';g.font='bold 32px Arial';g.fillStyle='#fff6ce';g.fillText('67',-82,11);
+    g.fillStyle='#192528';g.font='900 46px "Microsoft YaHei",sans-serif';g.fillText('店 长',27,9);
+    g.font='bold 17px monospace';g.fillText('NO. 0001',27,32);g.restore();
+    g.fillStyle='#b73627';g.beginPath();g.ellipse(256,287,148,107,-.095,0,6.283);g.fill();
+    g.save();g.translate(255,287);g.rotate(-.09);g.textAlign='center';
+    g.font='italic 900 130px Arial';g.fillStyle='#fff0be';g.fillText('67',0,17);
+    g.font='900 36px "Microsoft YaHei",sans-serif';g.fillText('生 鲜 超 市',0,68);g.restore();
+    g.fillStyle='#123939';g.fillRect(74,488,364,177);
+    g.strokeRect(82,495,348,160);g.fillStyle='#f2b761';g.fillRect(76,483,360,8);
+    g.save();g.translate(158,475);g.rotate(-.11);
+    g.fillStyle='#e7ddbe';g.fillRect(-44,-58,88,92);g.fillStyle='#624d31';
+    for(var i=0;i<5;i++)g.fillRect(-34,-44+i*11,28+r()*42,3);
+    for(i=0;i<25;i++)g.fillRect(-36+3*i,14,r()*2.8,11);g.restore();
+    for(i=0;i<4500;i++){g.fillStyle=r()<.5?'rgba(5,10,8,.17)':'rgba(232,187,115,.08)';g.fillRect(r()*512,r()*768,1,3+r()*5);}
+    var pos=[],uv=[],indices=[],cols=16,rows=20;
+    for(var j=0;j<=rows;j++)for(i=0;i<=cols;i++){
+      var u=i/cols,v=j/rows,y=.51-v*.65;
+      x=(2*u-1)*(.142+.13*smooth(Math.min(1,v*2.6)));
+      var q=1-(x/.336)**2-((Math.max(y,.084)-.19)/.285)**2;
+      var z=Math.max(y>.33?.171:.102,.05+.30*Math.sqrt(Math.max(q,0)))+.014;
+      pos.push(x,y,z+.005*Math.cos(u*28)*v);
+      uv.push(u,1-v);
+      var a=j*(cols+1)+i;
+      if(j&&i)indices.push(a-cols-2,a-1,a,a,a-cols-1,a-cols-2);
+    }
+    var geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    geo.setIndex(indices);geo.computeVertexNormals();
+    torso.add(new THREE.Mesh(geo,mat({map:new THREE.CanvasTexture(c),side:THREE.DoubleSide})));
+    var brass=mat({color:0xd6a443}),strap=mat({color:0x184849});
+    [-1,1].forEach(function(side){
+      box(torso,.033,.107,.024,strap,.125*side,.549,.148).rotation.x=-.39;
+      sph(torso,.009,brass,.119*side,.494,.19,7,5);
+    });
+    var keys=new THREE.Group();keys.position.set(.172,.107,.322);torso.add(keys);
+    var loop=new THREE.Mesh(new THREE.TorusGeometry(.033,.004,5,13),brass);
+    loop.position.y=-.024;keys.add(loop);
+    [-1,1].forEach(function(side){
+      var key=new THREE.Group();keys.add(key);key.position.set(.01*side,-.053,.003*side);
+      key.rotation.z=.22*side;
+      box(key,.012,.086,.009,brass,0,-.037,0);
+      box(key,.024,.014,.009,brass,.008*side,-.073,0);
+      box(key,.021,.009,.009,brass,.006*side,-.054,0);
+    });
+    return keys;
+  }
+
   function buildClown() {
     var M = {
       suit: mat({ color: 0x4a2a5c, map: grainTex(81) }),
@@ -1111,23 +1172,35 @@
     box(T, 0.5, 0.26, 0.3, M.suit, 0, 0.42, 0);
     box(T, 0.6, 0.1, 0.26, M.suit, 0, 0.53, 0);
     box(T, 0.15, 0.2, 0.02, M.shirt, 0, 0.43, 0.155);
-    box(T, 0.05, 0.05, 0.03, M.red, -0.05, 0.36, 0.16);            /* 纽扣 */
-    box(T, 0.05, 0.05, 0.03, M.red, 0.05, 0.36, 0.16);
+    var keyRing = managerApron(T);
+    var brass = mat({color:0xddaa57}), rouge = mat({color:0xc2503b});
+    [-1,1].forEach(function(side) {
+      var tie=sph(T,.045,M.red,.044*side,.546,.172,8,6);
+      tie.scale.set(1.04,.68,.55);tie.rotation.z=side*.28;
+    });
+    sph(T,.021,brass,0,.546,.195,8,6);
     cyl(T, 0.07, 0.085, 0.08, 8, M.face, 0, 0.6, 0);
 
     /* 头：白脸、黑眼圈、红鼻、红唇、绿发 */
     var skull = sph(H, 0.13, M.face, 0, 0, 0, 12, 9); skull.scale.set(1.0, 1.02, 1.0);
-    box(H, 0.26, 0.1, 0.25, M.hair, 0, 0.085, -0.03);
+    sph(H,.125,M.hair,0,.084,-.044,12,7).scale.set(1.25,.68,1.03);
+    sph(H,.042,M.hair,.02,.118,.05,8,6).scale.set(1.48,1.02,.91);
+    var brows=[];
     sph(H, 0.075, M.hair, -0.135, 0.02, -0.01, 8, 6);
     sph(H, 0.075, M.hair, 0.135, 0.02, -0.01, 8, 6);
     sph(H, 0.07, M.hair, -0.09, 0.11, -0.03, 8, 6);
     sph(H, 0.07, M.hair, 0.09, 0.11, -0.03, 8, 6);
     [-1, 1].forEach(function (sd) {
       var ring = sph(H, 0.038, M.dark, sd * 0.05, 0.03, 0.105, 8, 6); ring.scale.set(1, 1.25, 0.35);
-      box(H, 0.02, 0.016, 0.02, M.face, sd * 0.05, 0.03, 0.125);
+      sph(H,.012,M.face,sd*.046,.028,.119,8,6).scale.set(.93,1.32,.68);
+      sph(H,.005,M.dark,sd*.045,.028,.127,7,5);
+      var brow=sph(H,.028,M.dark,.053*sd,.074,.096,7,5);
+      brow.scale.set(1.17,.35,.39);brows.push(brow);
+      sph(H,.021,rouge,sd*.088,-.035,.086,9,7).scale.set(1.05,.95,.42);
     });
     sph(H, 0.032, M.red, 0, -0.012, 0.135, 8, 6);
-    var mouth = box(H, 0.12, 0.028, 0.02, M.red, 0, -0.075, 0.115);
+    var mouth=sph(H,.064,M.red,0,-.068,.111,12,8);mouth.scale.set(1.08,.3,.24);
+    var lips=sph(H,.057,M.dark,0,-.068,.122,12,8);lips.scale.set(1,.16,.12);
     box(H, 0.03, 0.03, 0.02, M.red, -0.065, -0.06, 0.105).rotation.z = 0.5;
     box(H, 0.03, 0.03, 0.02, M.red, 0.065, -0.06, 0.105).rotation.z = -0.5;
 
@@ -1135,20 +1208,26 @@
       var s = sd < 0 ? 'L' : 'R';
       seg(J['leg' + s], 0.105, 0.085, 0.4, M.suitD, 8);
       seg(J['knee' + s], 0.085, 0.07, 0.4, M.suitD, 8);
-      box(J['foot' + s], 0.14, 0.06, 0.3, M.shoe, 0, -0.03, 0.05);
+      sph(J['foot'+s],.094,M.red,0,-.006,.116,9,6).scale.set(1.01,.62,1.24);
+      box(J['foot' + s], .161,.038,.338,M.shoe,0,-.041,.063);
+      cyl(J['knee'+s],.078,.08,.032,9,brass,0,-.328,0);
       sph(J['arm' + s], 0.085, M.suit, 0, 0, 0, 8, 6);
       seg(J['arm' + s], 0.075, 0.065, 0.28, M.suit, 8);
       seg(J['elbow' + s], 0.065, 0.055, 0.25, M.suit, 8);
-      box(J['hand' + s], 0.08, 0.09, 0.055, M.face, 0, -0.045, 0);
+      cyl(J['elbow'+s],.065,.063,.035,9,brass,0,-.21,0);
+      sph(J['hand'+s],.059,M.face,0,-.045,0,8,6).scale.set(.91,1.17,.84);
+      sph(J['hand'+s],.025,M.face,-.03*sd,-.032,.034,8,5);
     });
 
     /* 车载大喇叭：左手握着，喇叭口朝前 */
     var horn = new THREE.Group(); horn.position.set(0, -0.05, 0.02); J.handL.add(horn);
-    var cone = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.03, 0.26, 12, 1, true), M.horn);
-    cone.rotation.x = Math.PI / 2; cone.position.set(0, -0.16, 0); horn.add(cone);
+    var cone = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.115, 0.26, 12, 1, true), M.horn);
+    cone.position.set(0, -0.16, 0); horn.add(cone);
     cyl(horn, 0.03, 0.03, 0.03, 10, M.hornD, 0, -0.02, 0);
     var lip = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.012, 6, 12), M.hornD);
-    lip.position.set(0, -0.29, 0); horn.add(lip);
+    lip.rotation.x=Math.PI/2;lip.position.set(0, -0.29, 0); horn.add(lip);
+    cyl(horn,.056,.043,.113,12,M.hornD,0,-.168,0);
+    cyl(horn,.045,.044,.014,12,M.red,0,-.223,0);
     box(horn, 0.03, 0.1, 0.03, M.hornD, 0, -0.08, 0.045);         /* 握把 */
 
     var bowl = noodleBowl(M); bowl.position.set(0, -0.09, 0.06); bowl.visible = false; J.handR.add(bowl);
@@ -1164,6 +1243,13 @@
     var base = { armL: -0.5, elbowL: -1.7 };                       /* 左手举着大喇叭 */
     var pose = humanPose(cfg, {
       special: function (name, p, s, ph, t) {
+        if(name==='brace') {
+          crouch(p,.34,cfg.thigh,cfg.shin);
+          p.lean+=.35;p.headX=-.32;p.twist=-.28;
+          p.armL=-1.18;p.elbowL=-.36;p.armR=.83;p.elbowR=-.94;
+          p.headZ=Math.sin(t*15)*.02;p.jaw=.23;
+          return true;
+        }
         if (name === 'eat') {
           var ch = Math.sin(t * 6.5);
           p.armR = -0.95; p.elbowR = -1.3; p.armRz = -0.15;
@@ -1173,7 +1259,8 @@
           return true;
         }
         if (name === 'shockwave') {
-          p.armL = -2.2; p.elbowL = -0.4; p.armR = -1.6; p.elbowR = -0.5;
+          p.armL=-.82;p.elbowL=-.89;p.armLz=.18;p.armR=-2.31;p.elbowR=-.53;
+          p.tilt=.08*Math.sin(8*t);
           p.lean = -0.12; p.headX = -0.25; p.jaw = 0.9;
           return true;
         }
@@ -1196,7 +1283,12 @@
         var eating = (s.pose || 'idle') === 'eat';
         bowl.visible = eating;
         bowl.rotation.x = -(p.armR + p.elbowR + p.handR);
-        mouth.scale.y = 1 + clamp(p.jaw, 0, 1) * 1.6;
+        mouth.scale.y=.31+clamp(p.jaw,0,1)*.34;
+        lips.scale.y=.11+clamp(p.jaw,0,1)*.32;
+        keyRing.rotation.z=clamp(-p.tilt+p.twist*1.7,-.42,.42);
+        keyRing.rotation.x=-.16-p.lean*.82;
+        brows[0].rotation.z=s.alert?-.39:.27;
+        brows[1].rotation.z=s.alert?.39:.13;
       }
     });
   }
