@@ -88,7 +88,18 @@ await browser(async open=>{
     await press('Tab');await delay(220);await press('KeyQ');await delay(350);
     await shot('phone-after');
     assert(await read('document.getElementById("ph-body").textContent.includes("后仓")'));
+    await press('KeyQ');await delay(220);
+    await p.walk(-19.3,10.2,true);await p.face(-20.7,10.2,-.17);
+    await delay(160);
+    assert.match((await p.pose()).prompt||'',/关掉店灯/);
+    await press('KeyE');
+    await until(()=>read('NS.debug.G.lightsOff&&NS.debug.G.flashOn'),'switch off with emergency torch');
+    await shot('store-off');
+    assert.match((await p.pose()).prompt||'',/打开店灯/);
+    await press('KeyE');
+    await until(()=>read('!NS.debug.G.lightsOff'),'switch on');
+    await shot('store-on');
     assert.deepEqual(p.errors,[]);
-    console.log('PASS menu, coaching, small and large floor maps, help, waypoint visibility and phone');
+    console.log('PASS menu, coaching, small and large floor maps, help, waypoint visibility, phone and wall switch');
   }catch(e){console.log('FAIL',e.message,p.errors);await shot('ui-failure');throw e;}
 });

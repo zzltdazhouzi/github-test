@@ -1,7 +1,7 @@
 // Final shift and five-act regression: no teleport, no healing shortcut and no debug combat actions.
 import {assert,until,delay} from './play-client.mjs';
 
-async function duel(p) {
+export async function duel(p,partner,endless=false) {
   const {key,click,read,press,face,shot}=p;
   const status=()=>read(`(()=>{
     const a=NS.npc.get('clown'),m=NS.modes.state(),b=m.boss,w=NS.weapons.state(),D=NS.debug,P=D.P;
@@ -27,6 +27,10 @@ async function duel(p) {
     const s=await status(), b=s.b;
     phases.add(b.phase);
     if(s.act===5)break;
+    if(endless&&b.surrendered){
+      assert.equal(await read('NS.modes.state().endless.phase'),'shop');
+      break;
+    }
     if(b.action==='line')assert(b.mark.len>=1.1,'a blocked lane must not be advertised');
     if(b.serial!==last){
       last=b.serial;
@@ -39,10 +43,15 @@ async function duel(p) {
       assert.equal(b.phase,2);assert.equal(b.hp,Math.round(b.maxHp*2/3));
       if(s.mag<4&&!s.reload)await press('KeyR');
       const bowl=await read('NS.marketData.stations.bowl');
-      await p.walk(...bowl.stand,true);
-      await face(bowl.point[0],bowl.point[2],-.37);await shot('boss-2-noodles');
-      assert.match((await p.pose()).prompt||'',/掀翻大碗/);
-      await press('KeyE');await delay(120);
+      const lifter=partner||p;
+      if(partner){
+        assert.equal(b.team,2);assert.equal(b.maxHp,487);
+        await Promise.all([p.walk(...bowl.stand,true),partner.walk(...bowl.stand,true)]);
+      }else await p.walk(...bowl.stand,true);
+      await lifter.face(bowl.point[0],bowl.point[2],-.37);await lifter.shot('boss-2-noodles');
+      assert.match((await lifter.pose()).prompt||'',/掀翻大碗/);
+      await lifter.press('KeyE');await delay(120);
+      if(partner)await until(()=>read('NS.modes.state().boss.broken'),'guest flipped the bowl',3000);
       flipped=true;
       assert(await read('NS.modes.state().boss.broken&&!NS.market.domainOn()'));
       continue;
@@ -80,18 +89,25 @@ async function duel(p) {
   assert(shots>3);
   console.log('SURRENDER',shots,'clicks after',b.cycles,'attacks',b.openings,'openings');
 }
-export async function finale(p) {
+export async function finale(p,partner) {
   const {read,shot,press,interact,walk,face,pose,key}=p;
   const routeOpen=async id=>{const route=await read('(()=>{const D=NS.debug;return D.guide.plan([D.P.x,D.P.z],NS.marketData.stations.'+id+'.stand)})()');assert(route.length,id+' wayfinding after unlocking');};
-  await interact([-7.1,-11.1],[-7.1,-12],/撬开/,'NS.modes.state().cageOpen',true);
+  if(partner){
+    await Promise.all([walk(-7.1,-11.1,true),partner.interact([-7.1,-11.1],[-7.1,-12],/撬开/,'NS.modes.state().cageOpen',true)]);
+    assert(await read('NS.modes.state().cageOpen'));
+  }else await interact([-7.1,-11.1],[-7.1,-12],/撬开/,'NS.modes.state().cageOpen',true);
   await routeOpen('cageGun');
   await interact([-7.1,-13.5],[-7.1,-15],/抄起/);await shot('night-7-cage');
-  await walk(-13,11.3,true);await face(-13,12.6);
+  if(partner){
+    await until(()=>partner.read('NS.modes.state().hasGun'),'both clients equipped',4000);
+    await Promise.all([walk(-13,11.3,true),partner.walk(12,10.0,true)]);
+  }else await walk(-13,11.3,true);
+  await face(-13,12.6);
   if((await pose()).hp<60){await press('KeyF');await delay(5900);await press('KeyF');await face(-13,12.6);}
   assert.match((await pose()).prompt||'',/对质/);await press('KeyE');await delay(200);
   assert(await read('NS.modes.state().boss.on'));
   await walk(-7.3,10.0,true);
-  await duel(p);
+  await duel(p,partner);
   assert(await read('NS.modes.state().hasKey'));await shot('night-7-key');
   await walk(0,14.1,true);await face(0,15.9);
   assert.match((await pose()).prompt||'',/正门|踹开/);

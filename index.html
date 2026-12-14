@@ -478,32 +478,35 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 
 <div id="shop">
   <div class="modal-card">
-    <h2>火箭黑市军火铺（波间休整）</h2>
+    <div class="till-head">67　员工通道　/　波间整备</div>
+    <h2>浣熊的夜间补给单</h2>
     <div class="shop-top"><span id="shop-snacks">当前棍母辣条：0 包</span><span id="shop-timer">20s 后关闭黑市</span></div>
     <div class="shop-grid" id="shop-items"></div>
-    <button class="btn" id="shop-skip" type="button">立刻准备就绪</button>
+    <button class="btn" id="shop-skip" type="button">结账，选择去留　→</button>
   </div>
 </div>
 
 <div id="extract">
   <div class="modal-card" style="max-width:460px;text-align:center">
-    <h2>火箭浣熊：走还是留？</h2>
-    <p style="margin:12px 0 18px;color:#c9d5ce">黑市整备完毕！第 3 波起每三波出现胖小丑老板，你也可以现在直接踹门骑小电驴跑路结算！</p>
+    <div class="till-head" id="extract-time">67　后门　/　15 s</div><h2>走还是留？</h2>
+    <p style="margin:12px 0 18px;color:#c9d5ce">每三波，店长亲自清场。现在骑车离开可以结算，倒计时结束会继续守店。</p>
     <div style="display:flex;gap:12px;justify-content:center">
-      <button class="btn" id="extract-stay" type="button">继续死磕下一波</button>
-      <button class="btn" id="extract-go" type="button" style="background:#ffd54f;color:#111">立即踢门骑电驴撤离！</button>
+      <button class="btn" id="extract-stay" type="button">继续守店</button>
+      <button class="btn" id="extract-go" type="button" style="background:#ffd54f;color:#111">骑车撤离</button>
     </div>
   </div>
 </div>
 
 <div id="awards">
   <div class="modal-card">
-    <h2>全员逃脱！67超市大胜利！</h2>
+    <div class="till-head" id="departure-ticket">67　离店回执</div>
+    <h2>全员撤离</h2>
     <p id="awards-sub" style="color:#c9d5ce;margin-top:4px"></p>
     <div class="awards-grid" id="awards-list"></div>
+    <details id="daybook" hidden><summary>查看七夜工时和决定</summary><ol></ol></details>
     <div style="display:flex;gap:12px;justify-content:center;margin-top:12px">
       <button class="btn" id="awards-replay" type="button">再疯一把</button>
-      <button class="btn btn-muted" id="awards-menu" type="button">返回大厅切换模式</button>
+      <button class="btn btn-muted" id="awards-menu" type="button">返回大厅</button>
     </div>
   </div>
 </div>

@@ -646,13 +646,23 @@
     var ending=st.run && st.run.ending, heading=el.querySelector('h2');
     heading.textContent = ending ? ending.title : st.mode==='endless' ? '小队成功撤离' : '夜班结束，全员撤离';
     $('awards-replay').textContent=st.night?'新开七夜':'再来一班';
+    var daybook=$('daybook'),lines=daybook.querySelector('ol');
+    daybook.hidden=!ending;daybook.open=false;lines.replaceChildren();
+    $('departure-ticket').textContent='67　离店回执　/　'+(ending?'06:00　　批次 '+st.run.seed:st.mode==='endless'?'无尽　第 '+st.endless.wave+' 波':'快速班');
     if (ending) {
+      st.run.history.forEach(function(h,i){
+        var item=document.createElement('li');
+        ['0'+(i+1),NS.nightBook.titles[i+1],h.choice||'按时交班',Math.floor(h.seconds/60)+':'+String(h.seconds%60).padStart(2,'0')].forEach(function(value){
+          var field=document.createElement('span');field.textContent=value;item.appendChild(field);
+        });
+        lines.appendChild(item);
+      });
       var r=st.run, total=r.history.reduce(function(sum,h){return sum+h.seconds;},0);
       var allies={guard:'王警卫守住了收银区',tech:'维修员接管了照明',duck:'卸货工松开了碗座'};
       list=[
         { title:'打卡记录',name:'七夜 · '+Math.floor(total/60)+' 分 '+total%60+' 秒',val:r.history.map(function(h){return Math.floor(h.seconds/60)+':'+String(h.seconds%60).padStart(2,'0');}).join('　') },
         { title:'带出超市',name:r.proof.length+' 份凭据',val:r.proof.join('、') || '空手离开' },
-        { title:'前来接应',name:allies[st.boss.support]||'等到了天亮',val:(r.unlock.antman?'还发现了一位小小的同事。':'')+'躲过 '+st.boss.cycles+' 轮攻势 · 心态 '+Math.ceil(st.hp) }
+        { title:'前来接应',name:allies[st.boss.support]||'等到了天亮',val:(r.unlock.antman?'还发现了一位小小的同事。':'')+'经历 '+st.boss.cycles+' 轮攻势 · 心态 '+Math.ceil(st.hp) }
       ];
     }
     var box = $('awards-list');
@@ -797,7 +807,7 @@
       btn.dataset.id = it.id;
       var full=stocked(it.id);
       btn.disabled = full||snacks < it.cost;
-      btn.textContent = full?'已备齐':it.cost + ' 包兑换';
+      btn.textContent = full?'已备齐':snacks<it.cost?'差 '+(it.cost-snacks)+' 包':it.cost+' 包兑换';
       btn.addEventListener('click', function () { buyShopItem(it.id); });
       details.append(name, desc);
       row.append(details, btn);
@@ -938,6 +948,7 @@
         if (st.endless.left <= 0) closeShopToExtract();
       } else if (st.endless.phase === 'extract') {
         st.endless.left -= dt;
+        $('extract-time').textContent='67　后门　/　'+Math.max(0,Math.ceil(st.endless.left))+' 秒后继续';
         if (st.endless.left <= 0) chooseExtract(true);
       }
     }

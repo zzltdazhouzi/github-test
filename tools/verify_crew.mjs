@@ -1,6 +1,7 @@
 // Real, isolated player profiles. Only negative tests send out-of-order or incomplete requests.
 import {browser,assert,until,delay} from './play-client.mjs';
 import {info,playStation} from './play-station.mjs';
+const week=process.env.NS_CREW_WEEK==='1';
 const count=Number(process.env.NS_CREW||2);
 const origin=process.env.NS_VERIFY_ORIGIN||'http://127.0.0.1:8168/';
 const get=p=>p.read(`(()=>{
@@ -63,18 +64,38 @@ async function together(pages){
   }
   async function handover(){
     // Alternate responsibilities, including a complete camera review by a guest.
-    const cashier=['apples','ticket','basketB','change','receipt','clockOut','tape','doorTape','meet'];
-    for(let i=0;i<38;i++){
+    const cashier=['apples','ticket','basketB','change','receipt','clockOut','tape','doorTape','meet',
+      'shelfA','sampleB','ledger','refund','audit_dr_milk','short','evidence','sealA','stamp','clockCard','relayNote',
+      'lamp','key','plan','line_register','line_freezerA','line_paMic','inspect','badge','surge','quiet','archive','dario',
+      'receipts','tapeB','backup','routeMap','supplyFood','sealFood','address','cache','seal','counter','learn','callHelp'];
+    for(let i=0;i<(week?190:38);i++){
       const world=await host.read(info);
       if(world.night.closed){
-        assert.equal(world.day,1);
+        if(!week)assert.equal(world.day,1);
+        assert.equal(world.run.history.length,world.day);
+        const next=world.day+1;
+        await guest.shot('crew-receipt-'+world.day);
         assert(await guest.read('document.getElementById("shift-next").disabled'));
         await host.click('#shift-next');
-        await everyone(p=>until(()=>p.read('NS.time.state.day===2&&NS.modes.state().night?.seq===0'),'next shift',14000));
+        await everyone(p=>until(()=>p.read('NS.time.state.day==='+next+'&&NS.modes.state().night?.seq===0'),'next shift',14000));
         await delay(550);await same();
         assert((await get(guest)).proof.includes('副联'));
-        assert.equal((await get(guest)).links.clown,-1);
+        if(next===2)assert.equal((await get(guest)).links.clown,-1);
+        assert.deepEqual((await get(guest)).proof,world.run.proof);
+        assert.equal((await get(guest)).wallet,world.wallet);
         continue;
+      }
+      if(world.act>1){
+        assert(week&&world.day===7&&world.act===2);
+        for(const q of [host,guest])if(!(await q.pose()).lock){await q.click();await delay(260);}
+        await (await import('./play-finale.mjs')).finale(host,guest);
+        await until(()=>guest.read('NS.modes.state().finished&&document.querySelector("#awards").classList.contains("show")'),'guest escape');
+        const [r1,r2]=await Promise.all([host,guest].map(q=>q.read('NS.modes.state().run')));
+        assert.deepEqual(r1,r2);
+        assert.equal(r1.history.length,7);assert.equal(r1.ending.id,'daylight');
+        await guest.shot('crew-awards-guest');
+        console.log('PASS real host and guest completed seven shifts',r1.ending.id,r1.history.map(j=>j.seconds));
+        return;
       }
       const id=world.goals[0].id;
       if(id==='ticket'){
@@ -101,6 +122,7 @@ async function together(pages){
       const {after}=await playStation(p,await p.read(info),sites);
       await everyone(q=>ready(q,after.night.seq));
       await delay(160);await same();
+      if(id==='sealFood')assert(after.night.actionLog.find(j=>j.id==='supplyFood').by!=='mj');
       if(id==='meet'){
         assert((await get(guest)).links.rocket>0);
         assert.equal((await get(host)).wallet,world.wallet-1);
@@ -108,7 +130,7 @@ async function together(pages){
         assert(after.night.actionLog.find(j=>j.id==='tape').by!=='mj');
         await guest.shot('crew-second-night');
         console.log('PASS crossed to night 2, two camera channels, purchase and trust');
-        return;
+        if(!week)return;
       }
     }
     assert.fail('missing second shift');
@@ -166,7 +188,7 @@ async function together(pages){
     const latest=await get(host);
     await picker.read('NS.net.requestNight("fill",2);void 0');
     await delay(200);assert.equal(latest.wallet,(await get(host)).wallet);
-    if(process.env.NS_CREW_FULL==='1')await handover();
+    if(week||process.env.NS_CREW_FULL==='1')await handover();
     assert(!await guest.read('!!localStorage.getItem("nightshift.v6")'),'host save must not replace the guest campaign');
     await everyone(p=>assert.deepEqual(p.errors,[]));
     console.log('PASS',count,'crew with guest jobs, duplicate rejection, items, NPCs and payroll');

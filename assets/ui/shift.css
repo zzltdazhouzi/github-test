@@ -177,3 +177,32 @@ body:has(#shift-close:not([hidden])) #hud{display:none!important}
 @media(prefers-reduced-motion:reduce){
  #hud *{animation:none!important;transition:none!important}
 }
+/* 黑市和离店回执共用门店的印刷格式。 */
+:is(#shop,#extract,#awards) .modal-card{border:0;border-radius:0;padding:24px 28px;background:#122325;border-top:5px solid #e3b363;box-shadow:0 22px 58px #0008}
+.till-head{font:700 12px/1.8 Consolas,"Microsoft YaHei",sans-serif;letter-spacing:1px;color:#c0d5c9;margin-bottom:12px}
+.till-head:after{float:right;content:"";height:17px;width:58px;background:repeating-linear-gradient(90deg,currentColor 0px 2px,transparent 2px 4px,currentColor 4px 5px,transparent 5px 9px)}
+:is(#shop,#extract,#awards) .btn{letter-spacing:.05em;border-radius:0;font-size:15px;padding:11px 22px;line-height:1.4;background:#e7bb67;color:#10201d}
+:is(#shop,#extract,#awards) .btn:enabled:hover{color:#081715;filter:brightness(1.17)}
+#shop .modal-card{width:min(94vw,790px)}
+#shop .shop-grid{gap:0 22px}
+#shop .shop-item{border:0;border-radius:0;background:none;border-top:1px dashed #4d6563;padding:11px 0;font-size:15px}
+#shop .shop-buy{min-width:80px;padding:8px 9px;font-size:13px}
+#shop .shop-buy:disabled{background:none;box-shadow:inset 0 0 0 1px #465859;color:#a4b4b1;cursor:default}
+#shop .shop-desc{line-height:1.55;color:#b6c8c4}
+#shop-skip{width:100%}
+#awards .modal-card{width:min(95vw,650px);background:#eee9d8;color:#162b29;max-height:94vh;border-top-color:#448074}
+#awards :is(h2,.till-head,.award-name){color:#193931}
+#awards h2{font-size:clamp(25px,4.1vw,36px)}
+#awards-sub{line-height:1.8;color:#394942!important}
+#awards .awards-grid{display:block;border-bottom:1px dashed #506961}
+#awards .award-card{display:grid;grid-template-columns:104px minmax(165px,1fr) 1.5fr;align-items:center;gap:12px;padding:10px 0;border:0;border-top:1px dashed #506961;border-radius:0;text-align:left;background:none}
+#awards .award-rank{color:#556b5e;margin:0}#awards .award-name{font-size:15px;margin:0}
+#awards .award-val{color:#35423b;line-height:1.65;font-size:13px}
+#awards .btn{background:#154b41;color:#fff;flex:1}
+#awards .btn:enabled:hover{color:#fff}#awards .btn-muted{background:#384641}
+#daybook{font-size:13px;margin-bottom:20px}
+#daybook summary{cursor:pointer;color:#175749;font-weight:bold}
+#daybook ol{margin-top:8px}#daybook li{display:grid;grid-template-columns:23px 100px 1fr 36px;gap:6px;padding:5px 0}
+#daybook li span:last-child{justify-self:end;font-family:Consolas,monospace}
+@media(max-width:640px){#awards .award-card{grid-template-columns:1fr 2fr;gap:4px}#awards .award-val{grid-column:1/-1}#daybook li{grid-template-columns:20px 76px 1fr 32px}.till-head:after{display:none}}
+@media(max-height:650px){:is(#awards,#extract,#shop) .modal-card{max-height:94vh;padding:16px 19px}#shop .shop-item{padding:7px 0}.till-head{margin-bottom:5px}}
