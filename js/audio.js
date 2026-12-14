@@ -4,7 +4,7 @@
   var NS = (window.NS = window.NS || {});
   var A = (NS.audio = {});
   var ctx = null, master = null, amb = null, noiseBuf = null;
-  var muted = false;
+  var muted = false, ambientLevel=1, speech=0;
   var radioTimer = null, radioNodes = null;
   var heartTimer = null, heartLevel = 0;
   var rooms = null, roomLevels = [1, 0, 0, 0];
@@ -25,7 +25,11 @@
     ctx = new AC();
     master = ctx.createGain();
     master.gain.value = 0.85;
-    master.connect(ctx.destination);
+    // Leave room for a loud impact coinciding with speech and an alarm.
+    var limiter=ctx.createDynamicsCompressor();
+    limiter.threshold.value=-6;limiter.knee.value=5;limiter.ratio.value=8;
+    limiter.attack.value=.004;limiter.release.value=.18;
+    master.connect(limiter);limiter.connect(ctx.destination);
     noiseBuf = makeNoise(2);
     amb = ctx.createGain();
     amb.gain.value = 0.0001;
@@ -286,7 +290,19 @@
   // 整个环境声床的音量由游戏按"停电 / 猎杀 / 死寂"统一调度
   A.setAmbLevel = function (v) {
     if (!ctx) return;
-    amb.gain.setTargetAtTime(Math.max(0.0001, v), now(), 0.5);
+    ambientLevel=Math.max(.0001,v);
+    amb.gain.setTargetAtTime(ambientLevel*(speech===2 ? .46:speech===1 ? .74:1),now(),.5);
+  };
+  A.setSpeechMix=function(level){
+    if(!ctx||level===speech)return;
+    var ramp=level>speech ? .06:.36;
+    speech=level;
+    amb.gain.setTargetAtTime(ambientLevel*(level===2 ? .46:level===1 ? .74:1),now(),ramp);
+    if(bgmState.bus)bgmState.bus.gain.setTargetAtTime(musicGain(),now(),ramp);
+  };
+  function musicGain(){return speech===2 ? .28:speech===1 ? .48:.72;}
+  A.mixState=function(){
+    return {muted:muted,speech:speech,musicTarget:musicGain(),ambientLevel:ambientLevel,heart:heartLevel};
   };
   A.powerUp = function () {
     if (!ctx) return;
@@ -522,6 +538,29 @@
     tail.connect(master);
     return g;
   }
+  // Physical tells, separate from the dialogue track. A paw, a key ring and
+  // a rigid wheel have distinct attacks even when the player cannot see them.
+  A.patrolCue=function(id,o){
+    if(!ctx)return;
+    if(id==='lecturer'){A.wheelRoll(.92,o);return;}
+    var bus=placed(o),at=now();
+    if(id==='guard'){
+      [1460,2120,2580].forEach(function(f,i){
+        tone(f,at+i*.049,.093,'sine',.027,bus);
+      });
+      noiseHit(at+.05,.12,'highpass',2300,.64,.047,bus);
+      A.farSteps(2,o);
+    }else if(id==='poodle'){
+      for(var i=0;i<4;i++){
+        var t=at+i*.128+(i>1 ? .12:0);
+        noiseHit(t,.042,'bandpass',1660,2,.13,bus);
+        tone(218,t,.038,'sine',.056,bus);
+      }
+    }else{
+      noiseHit(at,.16,'bandpass',540,.6,.14,bus);
+      tone(440,at+.08,.085,'triangle',.046,bus);
+    }
+  };
   // 贴在后颈的呼吸声
   A.breath = function (dur, pan) {
     if (!ctx) return;
@@ -1060,19 +1099,21 @@
     noiseHit(t + 0.22, 0.12, 'lowpass', 650, 1.0, 0.22, dest);
   };
 
-  /* ---------- 4轨动态 BGM 切换器（支持 assets/audio/bgm_<track>.mp3 热替换 + WebAudio 兜底） ---------- */
+  /* ---------- 7 轨动态 BGM 切换器（支持 assets/audio/bgm_<track>.mp3 热替换 + WebAudio 兜底） ---------- */
   var bgmState = {
     track: 'off',
     bus: null,
     srcNode: null,
     srcGain: null,
-    buffers: {},
+    buffers: {}, recent:[], waiting:0,
     loading: {},
     step: 0,
     timer: 0,
     reqId: 0
   };
   var BGM_PATTERNS = {
+    closing: {tempoMs:810,bass:[73,0,0,98,0,0,87,0],lead:[0,0,294,0,0,0,277,0],vol:.033,type:'sine'},
+    outage: {tempoMs:1000,bass:[55,0,0,0,58,0,0,0],lead:[0,0,0,0,0,349,0,0],vol:.019,type:'sine'},
     shift: {
       tempoMs: 420,
       bass: [130.8, 0, 164.8, 196.0, 146.8, 0, 174.6, 196.0],
@@ -1109,7 +1150,7 @@
     if (!ctx || !master) return null;
     if (!bgmState.bus) {
       bgmState.bus = ctx.createGain();
-      bgmState.bus.gain.value = 0.72;
+      bgmState.bus.gain.value = musicGain();
       bgmState.bus.connect(master);
     }
     return bgmState.bus;
@@ -1129,6 +1170,7 @@
   }
   function startBgmBuffer(buf) {
     if (!ctx || !buf) return;
+    if (bgmState.timer){clearInterval(bgmState.timer);bgmState.timer=0;}
     var bus = ensureBgmBus();
     if (!bus) return;
     stopBgmFileSource();
@@ -1144,6 +1186,11 @@
     bgmState.srcGain = g;
   }
   function loadBgmFile(name, reqId) {
+    var order=bgmState.recent;
+    var hit=order.indexOf(name);
+    if(hit>=0)order.splice(hit,1);
+    order.push(name);
+    while(order.length>2)delete bgmState.buffers[order.shift()];
     if (bgmState.buffers[name]) {
       if (bgmState.track === name && bgmState.reqId === reqId) startBgmBuffer(bgmState.buffers[name]);
       return;
@@ -1154,9 +1201,9 @@
       .then(function (r) { if (!r.ok) throw new Error('404'); return r.arrayBuffer(); })
       .then(function (ab) { return ctx.decodeAudioData(ab); })
       .then(function (buf) {
-        bgmState.buffers[name] = buf;
-        bgmState.loading[name] = false;
-        if (bgmState.track === name && bgmState.reqId === reqId) startBgmBuffer(buf);
+        if(bgmState.recent.includes(name))bgmState.buffers[name]=buf;
+        bgmState.loading[name]=false;
+        if(bgmState.track===name&&!bgmState.srcNode)startBgmBuffer(buf);
       })
       .catch(function () {
         bgmState.loading[name] = false;
@@ -1164,7 +1211,7 @@
   }
   function tickBgmSynth() {
     var pat = BGM_PATTERNS[bgmState.track];
-    if (!pat || !ctx || muted || bgmState.srcNode) return;
+    if (!pat || !ctx || muted || bgmState.srcNode || bgmState.loading[bgmState.track]&&now()<bgmState.waiting) return;
     var bus = ensureBgmBus();
     if (!bus) return;
     var t = now();
@@ -1189,11 +1236,25 @@
     stopBgmFileSource();
     if (next === 'off' || !BGM_PATTERNS[next]) return;
     bgmState.step = 0;
-    loadBgmFile(next, bgmState.reqId);
+    bgmState.waiting=ctx?now()+.75:0;
     bgmState.timer = setInterval(tickBgmSynth, BGM_PATTERNS[next].tempoMs);
+    loadBgmFile(next, bgmState.reqId);
     if (ctx && !muted) tickBgmSynth();
   };
   A.getBgm = function () { return bgmState.track; };
+  A.musicInfo=function(){
+    var src=bgmState.srcNode;
+    return {name:bgmState.track,cached:Object.keys(bgmState.buffers),file:!!src,
+      seconds:src?src.buffer.duration:0,rate:src?src.playbackRate.value:1};
+  };
+  A.bossTempo=function(phase){
+    if(!ctx||bgmState.track!=='boss'||!bgmState.srcNode)return;
+    var target=[1,1,1.035,1.09][phase]||1;
+    var node=bgmState.srcNode;
+    if(node.targetTempo===target)return;
+    node.targetTempo=target;
+    node.playbackRate.setTargetAtTime(target,now(),1.15);
+  };
 
   /* ---------- 给外部模块（火箭浣熊）的最小接口：共用同一条总线与全局静音 ---------- */
   A.ctx = function () { return ctx; };

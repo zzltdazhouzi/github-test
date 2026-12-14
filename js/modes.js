@@ -1037,7 +1037,7 @@
         if (st.endless.phase === 'shop') renderShop();
       }
       if (NS.audio && NS.audio.bgm) {
-        NS.audio.bgm(st.scooterOn || (st.mode !== 'endless' && st.act === 5) ? 'escape' :
+        NS.audio.bgm(st.night ? nights.music() : st.scooterOn || (st.mode !== 'endless' && st.act === 5) ? 'escape' :
           (st.boss.on ? 'boss' : (st.mode !== 'endless' ? (st.act === 1 ? 'shift' : st.hasGun ? 'armed' : 'chase') :
             (st.endless.phase === 'combat' ? 'chase' : 'shift'))));
       }
@@ -1081,7 +1081,7 @@
         st.endless.affix = snap.endless.affix || null;
         st.endless.score = snap.endless.score || 0;
       }
-      if (st.night) nights.refresh(false);
+      if (st.night){nights.refresh(false);NS.audio.bgm(nights.music());}
       if ((st.mode === 'story' || (st.night && st.act > 1)) && (st.act !== prevAct || !host.pending('net_act'))) {
         var act = Story.acts[st.act];
         if (act) setTask('net_act', act.name + '：' + act.tip, st.act > 1);

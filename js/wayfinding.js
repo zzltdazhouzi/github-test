@@ -323,7 +323,7 @@
       measure();scan();paint(mini,false);
     }
     function frame(stamp,running,miniOn){
-      var m=ms(),busy=!running||!m||!m.active||m.scooterOn||G.cctvOpen||G.phoneOpen||G.receiptOpen||G.noteOpen;
+      var m=ms(),busy=!running||!m||!m.active||m.scooterOn||G.cctvOpen||G.phoneOpen||G.noteOpen;
       var open=G.rulesOpen&&!busy,live=!busy&&!open&&!G.hide&&!NS.net.isDowned()&&!NS.modes.panelOpen()&&!NS.modes.nights.choosing();
       if(!busy&&(stamp-lastSample>=105||lastSample<0)){
         lastSample=stamp;measure();scan();updatePanel();

@@ -6,7 +6,7 @@
     var s=session, pending=null, lastRadio=null, request=0, reply=0, received=0;
     function now(){return NS.time.state.realSec;}
     function mode(){return NS.modes.state();}
-    function reset(){pending=null;lastRadio=null;request=reply=received=0;}
+    function reset(){if(NS.voice)NS.voice.resetLink();pending=null;lastRadio=null;request=reply=received=0;}
     function toHost(kind,id,seq,answer,channel){
       if(!s.matchId||s.isHost)return;
       wire.pose();
@@ -134,7 +134,7 @@
     // 只复制可观察状态。客户机不重建导演、不结算奖励，也不能用自己的位置重跑商店逻辑。
     function store(){
       var W=host.W,G=host.G;
-      return {gear:NS.weapons.gearSnapshot(),front:G.doorOpen,goods:NS.market.network(),rocket:NS.Rocket.network(),fixtures:NS.npc.netFixtures(),
+      return {voices:NS.voice.speaking(),gear:NS.weapons.gearSnapshot(),front:G.doorOpen,goods:NS.market.network(),rocket:NS.Rocket.network(),fixtures:NS.npc.netFixtures(),
         doors:W.marketDoors.map(function(d){return (d.open?1:0)|(d.manual?2:0)|(d.locked?4:0);}),
         fridges:W.fridgeDoors.map(function(d){return +d.open;}),
         lockers:W.lockers.map(function(d){return +d.open;}),
@@ -145,6 +145,7 @@
     function applyStore(d){
       var W=host.W,G=host.G;
       NS.market.applyNetwork(d.goods);
+      NS.voice.listen(d.voices);
       G.doorOpen=!!d.front;
       if(d.gear)NS.weapons.applyGear(d.gear);NS.Rocket.applyNetwork(d.rocket);
       NS.npc.applyFixtures(d.fixtures);

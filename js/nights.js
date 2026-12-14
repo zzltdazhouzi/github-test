@@ -280,6 +280,14 @@
         if (document.pointerLockElement) document.exitPointerLock();
       }
     }
+    function music(){
+      if(!active()||st.night.closed)return 'off';
+      if(st.act===5)return 'escape';
+      if(st.boss.on)return 'boss';
+      if(st.act>1)return st.hasGun?'armed':'chase';
+      if(day()===4&&!st.night.done.restore)return 'outage';
+      return day()>=3?'closing':'shift';
+    }
     function begin(run) {
       st.run = run || blankRun();
       st.night = freshNight();
@@ -290,7 +298,7 @@
         NS.market.vanish(audit.missing,'manifest');
       }
       if (day() === 7 && st.run.unlock.apron) st.buffs.armor = 2;
-      NS.audio.bgm('shift');
+      NS.audio.bgm(music());
       refresh(true);
       note(book.briefs[day()]);
       if(day()===7&&st.run.unlock.icePack)note('冰袋已放进急救箱。本班首位心态不超过 60 的同事自动恢复 20 点。','冷链组');
@@ -506,11 +514,14 @@
     var heardPA=0;
     function tick() {
       if (!active()) return;
+      NS.audio.bgm(music());
+      if(st.boss.on)NS.audio.bossTempo(st.boss.phase);
       delivery.tick();tapeUI();
       var pa=st.night.pa;
       if(pa&&pa.until>now()&&pa.until!==heardPA){
         heardPA=pa.until;
-        if(Math.hypot(pa.x-host.P.x,pa.z-host.P.z)<14||host.G.cctvOpen)host.A.beep();
+        NS.voice.doorChime(pa.x,pa.z);
+        if(host.G.cctvOpen)host.A.beep();
         if(!host.G.cctvOpen)host.toast('分区广播 · '+M.stations[speakers[pa.channel]].name);
       }
       if (prompt && !reachable(host.P,prompt.at)) clearDialog();
@@ -523,7 +534,7 @@
       document.body.classList.remove('night-mode');
       $('clocksub').textContent = '67超市 · 夜班暴走';
     }
-    return { delivery:delivery, active:active, progress:progress, begin:begin, complete:complete, completed:completed, tick:tick, reset:reset, focus:focus, choices:choices, extras:extras, perform:perform, near:reachable,
+    return { music:music,delivery:delivery, active:active, progress:progress, begin:begin, complete:complete, completed:completed, tick:tick, reset:reset, focus:focus, choices:choices, extras:extras, perform:perform, near:reachable,
       input:input, watch:watch, talk:talk, broadcast:broadcast, capture:capture, replayFigure:replayFigure, conditions:conditions, link:link, note:note, refresh:refresh, cancel:clearDialog, choosing:function () { return !!prompt; },
       title:function () { return book.titles[day()]; }, completedRows:completedRows, stepCount:function () { return steps.length; },
       save:save, readPrevious:function(){return readSave(true);}, readSave:function () { return readSave() || readSave(true); } };
