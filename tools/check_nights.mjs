@@ -35,6 +35,26 @@ for(let seed=0;seed<512;seed++){
     assert.equal(cargo.size,0);
     if(day===3){const samples=rows.filter(t=>t.audit);assert.equal(samples.filter(t=>t.missing===t.audit).length,1);}
     if(day===4)assert.equal(rows.filter(t=>t.circuit).map(t=>t.circuit).join(','),'1,2,3');
+    // Complete all parallel work in varying orders. A join may never hide work.
+    const done={};
+    let at=0;
+    for(let i=0;i<rows.length;i++){
+      const pending=book.offers(day,pages,done,at);
+      assert(pending.length,'blocked on day '+day+' page '+at);
+      assert(!pending.some(t=>done[t.id]));
+      for(const t of pending){
+        if(t.id==='short')assert(rows.filter(r=>r.audit).every(a=>done[a.id]));
+        if(t.id==='change')assert(done.basketA&&done.basketB);
+        if(t.id==='fit')assert(done.lamp&&done.key&&done.meter&&done.plan);
+        if(t.id==='callHelp')assert(done.learn&&done.kit&&done.lastLocker);
+        if(t.id==='receipt')assert(done.change&&done.returnBin&&done.docket);
+        if(t.id==='clockOut'||t.id==='break')assert.equal(i,rows.length-1);
+      }
+      const t=pending[(seed+i*13)%pending.length];
+      done[t.id]=true;
+      while(at<pages.length&&pages[at].every(k=>done[k.id]))at++;
+    }
+    assert.equal(at,pages.length);
     variations[day].add(JSON.stringify(rows));
   }
 }

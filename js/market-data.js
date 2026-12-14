@@ -674,7 +674,7 @@
     var p = point || M.poi[id];
     M.stations[id] = { id: id, name: name, stand: typeof stand === 'string' ? M.nodes[stand] : stand, point: p };
   }
-  station('serviceDesk', '服务台', 'sv1');
+  station('serviceDesk', '服务台', 'sv1', [M.serviceDesk.x+.12,1.24,M.serviceDesk.z+.08]);
   station('directory', '入口导购牌', 'en4');
   station('register', '二号收银机', M.spots.cashier);
   station('stock', '后仓备货架', M.spots.stock);
@@ -705,6 +705,7 @@
   station('freezerA', '冷柜控制器', [17.8, -4.7]);
   station('dining', '餐厅取餐台', 'dn2', [18.95, 1.08, 12.6]);
   station('bowl', '餐厅大碗面', [13.05, 12.6], [M.spots.food[0], 0.85, M.spots.food[1]]);
+  M.smokePartition={x:-4.28,z:-8,width:2.35,height:2.26};
   station('fire', '消防箱', [-4.3, -8], [-4.25, 1.25, -9.1]);
   station('exit', '门厅应急灯', 'en5', [2.65, 1.9, 15.6]);
   station('van', '讨薪登记台', 'dk1', [17.6, 1.1, -13.2]);

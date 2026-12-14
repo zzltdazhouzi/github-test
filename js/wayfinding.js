@@ -63,7 +63,7 @@
     var ms=function(){return NS.modes.state();};
     var now=function(){return NS.time.state.realSec;};
     function pos(){return [P.x,P.z];}
-    function clear(x,z,trim){return host.clearWalk(P.x,P.z,x,z,.014,false,trim||.04);}
+    function clear(x,z,trim){return !W.shift.cutsSight(P.x,P.z,x,z)&&host.clearWalk(P.x,P.z,x,z,.014,false,trim||.04);}
     function project(x,y,z){
       pin.set(x,y,z).project(cam);
       return {x:(1+pin.x)*innerWidth/2,y:(1-pin.y)*innerHeight/2,front:pin.z<1&&pin.z>0};
@@ -211,7 +211,17 @@
         if(big)text(s.x,s.z,'补','#97e698',14);
         else dot(s.x,s.z,2,'#97e698');
       });
+      var pa=ms().night&&ms().night.pa;
+      if(pa&&pa.until>now()){
+        dot(pa.x,pa.z,big?10:4,'#f4a5a3',true);
+        if(big)text(pa.x,pa.z+1.15,'广播中','#ffb6af',13);
+      }
       if(big && ms().night){
+        NS.modes.nights.choices().forEach(function(t){
+          var stand=M.stations[t.at].stand;
+          if(destination&&stand[0]===destination[0]&&stand[1]===destination[1])return;
+          dot(stand[0],stand[1],5,'#ffd479',true);
+        });
         NS.modes.nights.extras().forEach(function(t){
           var at=M.stations[t.at].stand;
           dot(at[0],at[1],5,'#88dace',true);
@@ -266,7 +276,7 @@
     function updatePanel(){
       var m=ms(),n=m.night;
       set($('zone-now'),zone);
-      set($('task-head'),n&&m.act===1?'工单　'+String(Math.min(n.page+1,NS.modes.nights.stepCount())).padStart(2,'0')+' / '+NS.modes.nights.stepCount() : m.boss.on?'应对办法':m.act===5?'撤离':'本班任务');
+      set($('task-head'),n&&m.act===1?'工单　'+String(Math.min(NS.modes.nights.completedRows()+1,NS.modes.nights.stepCount())).padStart(2,'0')+' / '+NS.modes.nights.stepCount() : m.boss.on?'应对办法':m.act===5?'撤离':'本班任务');
       var range=site&&destination?(meters<1?'已到达':(path.length?'':'直线 ')+Math.ceil(meters)+' 米'):'';
       set($('task-range'),range);
       var goal=site&&target&&!target.point;
@@ -280,7 +290,7 @@
         set($('night-work'),target.label);
         var choices=NS.modes.nights.choices(),offer=n.director&&n.director.offer;
         var hints=[];
-        if(choices.length>1)hints.push('Z 换目标');
+        if(choices.length>1)hints.push('可分头做 '+choices.length+' 项 · Z 切换');
         if(target.hold)hints.push('长按 E '+target.hold+' 秒');
         if(target.camera)hints.push(target.camera+' 号画面');
         if(target.stealth)hints.push('蹲下 · 关手电');
@@ -294,8 +304,16 @@
       }
       var armor=m.buffs.armor||0;
       set($('guard-count'),armor?'围裙抵挡 × '+armor:'');
-      var cargo=n&&n.cargo.length?n.cargo.join('、'):'';
-      set($('carry-tag'),cargo?(m.run.flags.trolley?'推车　':'手上　')+cargo:'');
+      var bag=NS.modes.nights.delivery,items=bag.carried(),cargo='';
+      if(items.length){
+        cargo=(bag.trolley()?'推车　':'手上　')+items.join('、');
+        if(items.includes('冷链箱'))cargo+=n.chillUntil>now()?'　保温 '+Math.ceil(n.chillUntil-now())+' 秒':'　已超温';
+        if(NS.net.inMatch()&&NS.net.peerCount())cargo+='　Y 交接';
+      }else if(n&&n.cargo.length){
+        var other=NS.net.worker(n.carriers[n.cargo[0]]);
+        cargo=(other?other.name:'队友')+' 在运送　'+n.cargo[0];
+      }
+      set($('carry-tag'),cargo);
       document.body.classList.toggle('night-work',!!n&&m.act===1);
       document.body.classList.toggle('in-duel',!!m.boss.on);
       document.body.classList.toggle('in-ride',!!m.scooterOn);

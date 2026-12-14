@@ -27,7 +27,7 @@
   function data() { return NS.npcData || { chars: {}, schedule: [], convEffects: {} }; }
   function emit(ev, d) { if (host) host.emit(ev, d); }
   function dist(a, x, z) { return Math.hypot(a.x - x, a.z - z); }
-  function los(x0, z0, x1, z1) { return host.clearWalk(x0, z0, x1, z1, 0.04, false); }      // 视线：关着的门算挡
+  function los(x0, z0, x1, z1) { return !(host.W.shift&&host.W.shift.cutsSight(x0,z0,x1,z1))&&host.clearWalk(x0, z0, x1, z1, 0.04, false); }      // 视线：关着的门算挡
   function walk(x0, z0, x1, z1, r) { return host.clearWalk(x0, z0, x1, z1, r, true); }      // 走路：门可以推开
   function nodePos(name) { var p = host.WP[name]; return p ? { x: p[0], z: p[1] } : null; }
 

@@ -1911,6 +1911,7 @@ window.NS.models.ready.then(function startGame() {
     document.body.classList.toggle('tired', G.exhausted);
     var sp = G.crouch ? 1.35 : (G.running ? 4.1 : (G.exhausted ? 2.2 : 2.8)), bob = 0;
     if (NS.modes && NS.modes.speedMul) sp *= NS.modes.speedMul();
+    if(ms&&ms.night&&ms.night.curtainUntil>G.t&&Math.abs(P.x-MKT.smokePartition.x)<.5&&Math.abs(P.z-MKT.smokePartition.z)<1.2&&!G.crouch)sp*=.54;
     if (NS.npc && NS.npc.slow) sp *= NS.npc.slow();          // 被讲解师纠缠时走不快
     if (f || r) {
       var len = Math.sqrt(f * f + r * r); f /= len; r /= len;
@@ -3258,6 +3259,7 @@ window.NS.models.ready.then(function startGame() {
       NS.modes.restore(JSON.parse(JSON.stringify(c.mode)));
       if (NS.weapons) NS.weapons.restore(c.weapons);
     }
+    if(W.shift)W.shift.sync();
     G.cp = c; G.cpNext = (Math.floor(G.min / 60) + 1) * 60;
     updateDoors(1); updateLights(0); updatePlayer(0); paintClock();
     syncAmbience(); refreshKeys();
@@ -3396,6 +3398,7 @@ window.NS.models.ready.then(function startGame() {
   if (NS.weapons && NS.weapons.init) NS.weapons.init(rocketHost);
   if (NS.modes && NS.modes.init) NS.modes.init(rocketHost);
   if (NS.net && NS.net.init) NS.net.init(rocketHost);
+  W.shift=NS.makeShiftFloor(rocketHost);
   guide=NS.attachGuide(rocketHost);
   if (NS.director && NS.director.init) NS.director.init(rocketHost);
   if (NS.onboarding && NS.onboarding.init) NS.onboarding.init(rocketHost);
@@ -3425,6 +3428,7 @@ window.NS.models.ready.then(function startGame() {
     updateDoors(dt);
     updateLights(dt);
     updateProps(dt);
+    W.shift.sync();
     if (NS.Rocket) NS.Rocket.update(frame.npcDt);
     if (NS.director) NS.director.update();
     if (NS.npc) NS.npc.update(frame.npcDt);
@@ -3568,6 +3572,7 @@ window.NS.models.ready.then(function startGame() {
     if (G.noteOpen) { if (code === 'KeyE' || code === 'KeyF' || code === 'Space') { closeNote(); A.paper(); } return; }
     if (G.cctvOpen) {
       if (code === 'KeyE') closeCCTV();
+      else if(code==='KeyF'&&NS.modes.state().night) NS.modes.nights.talk();
       else if(code==='Space'&&NS.modes.state().night) NS.modes.nights.capture();
       else if (/^(Digit|Numpad)[0-9]$/.test(code)) {
         var ck = Number(code.slice(-1));

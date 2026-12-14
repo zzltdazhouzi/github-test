@@ -11,7 +11,7 @@
     var zones=live.map(function(p){var z=M.zoneAt(p.x,p.z);return z?z.id:'outside';});
     var people=NS.npc.list().filter(function(a){return a.active;});
     var damage=NS.market.loss(),goal=NS.modes.nights.focus(),power=day()===4&&!n.done.restore;
-    return {time:now(),day:day(),progress:n.page/Math.max(1,NS.modes.nights.stepCount()),age:now()-n.started,
+    return {time:now(),day:day(),progress:NS.modes.nights.completedRows()/Math.max(1,NS.modes.nights.stepCount()),age:now()-n.started,
       idle:now()-n.changed,go:goal&&goal.at,load:n.cargo.length,balance:NS.market.wallet(),lost:damage,down:ts.some(function(p){return p.downed;}),
       flags:m.run.flags,knows:m.run.unlock,links:m.run.links,evidence:m.run.proof.length,zones:zones,players:live.length,
       split:new Set(zones).size>1,busy:people.some(function(a){return !!(a.st.warning||a.st.pursuing);}),
@@ -237,7 +237,9 @@
     } else if(ev==='repair:need')signal(x,'repair',d.by||d.id,35);
     else if(ev==='pursuit:start'||ev==='pursuit:warn'){
       if(ev==='pursuit:start'){signal(x,'chase',d.id,7);x.decide=Math.min(x.decide,now()+0.64);}
-      if(d.target==='mj')host.toast(ev==='pursuit:warn'?'被注意了 · 关灯，蹲下绕过货架':'离开视线，或按 F 躲藏');
+      var warning=ev==='pursuit:warn'?'被注意了 · 关灯，蹲下绕过货架':'离开视线，或按 F 躲藏';
+      if(d.target==='mj')host.toast(warning);
+      else if(d.target)NS.net.nightReply(d.target,warning);
     } else if(ev==='pursuit:block')host.toast('卸货工拦下了追兵');
     else if(ev==='antman:rumor')signal(x,'rumor',d.by);
     else if(ev==='antman:cameo'&&!m.run.unlock.antman){
@@ -269,9 +271,23 @@
     if(['entrance','cashier','service'].includes(z.id))return !n.done.line_register;
     return !n.done.line_paMic;
   }
+  function cartContact(n,t){
+    var p=NS.nightBook.cartAt(t,n);
+    if(!p.rolling||n.cartHit===n.cartReady||n.cartOwner)return;
+    var a=NS.npc.list().find(function(a){return a.active&&!a.modeOwned&&a.id!=='antman'&&
+      a.id!=='clown'&&Math.hypot(p.x-a.x,p.z-a.z)<.96;});
+    if(!a)return;
+    n.cartHit=n.cartReady;
+    a.slipUntil=t+2.1;a.slipCd=t+6;
+    a.st.pursuing=false;a.st.warning=0;a.alert=false;a.mem.seen={};N.cd(a,'reset',4);
+    NS.market.noise(a.x,a.z,13,6,'cart');
+    host.emit('npc:slip',{id:a.id,x:a.x,z:a.z,by:'cart'});
+    if(a.id==='thanos')N.angerAdd(a,36);
+    host.A.thud();
+  }
   function moveNoise(m,t){
-    var cart=m.run.flags.trolley&&m.night.cargo.length;
     N.targets().forEach(function(p){
+      var cart=m.night.cartOwner===p.id&&NS.modes.nights.delivery.carried(p.id).length;
       if(!Number.isFinite(p.x)||p.hidden||p.downed||p.crouch){delete lastStep[p.id];return;}
       var prev=lastStep[p.id];
       lastStep[p.id]={t:t,x:p.x,z:p.z,cd:prev&&prev.cd||0};
@@ -297,7 +313,7 @@
     x.at=t+0.36;
     cast(x,n,day());
     x.heat=Math.max(0,x.heat-0.045);
-    if(day()>=3)moveNoise(m,t);
+    if(day()>=3){moveNoise(m,t);cartContact(n,t);}
     if(x.offer&&x.offer.expires<=t)clearOffer(x);
     if(x.fixBy&&x.fixBy<=t){NS.market.repair('light','relay');x.fixBy=0;}
     if(t<x.decide)return;

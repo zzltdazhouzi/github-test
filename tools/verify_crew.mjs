@@ -6,7 +6,7 @@ const origin=process.env.NS_VERIFY_ORIGIN||'http://127.0.0.1:8168/';
 const get=p=>p.read(`(()=>{
   const m=NS.modes.state(),n=m.night;
   return {day:NS.time.state.day,sec:NS.time.state.realSec,hp:m.hp,act:m.act,seq:n?.seq,closed:n?.closed,
-    jobs:n?NS.modes.nights.choices():[],cargo:n?.cargo,notes:n?.notes,log:n?.actionLog,wallet:NS.market.wallet(),
+    jobs:n?NS.modes.nights.choices():[],cargo:n?.cargo,carriers:n?.carriers,own:n&&NS.modes.nights.delivery.carried(),notes:n?.notes,log:n?.actionLog,wallet:NS.market.wallet(),
     mode:m.mode,peers:NS.net.peerCount(),down:NS.net.isDowned(),pursuit:n?.director?.history?.length,
     proof:m.run?.proof,links:m.run?.links,flags:m.run?.flags,paused:NS.debug.G.paused,
     seen:NS.npc.list().map(a=>a.id).sort(),err:document.querySelector('#err').textContent};
@@ -56,7 +56,7 @@ async function together(pages){
   async function same(){
     const [s,...others]=await everyone(get);
     for(const o of others){
-      for(const k of ['day','seq','wallet','cargo','proof','links','flags','closed','notes','log','act','mode'])assert.deepEqual(o[k],s[k],k);
+      for(const k of ['day','seq','wallet','cargo','carriers','proof','links','flags','closed','notes','log','act','mode'])assert.deepEqual(o[k],s[k],k);
       assert(Math.abs(s.sec-o.sec)<1.1,JSON.stringify([o.sec,s.sec]));
     }
     console.log('SYNC',s.day,s.seq,s.wallet,'cargo',s.cargo,'crew',s.peers+1,'paused',s.paused);
@@ -77,6 +77,25 @@ async function together(pages){
         continue;
       }
       const id=world.goals[0].id;
+      if(id==='ticket'){
+        const seq=world.night.seq;
+        assert.deepEqual(world.goals.map(j=>j.id),['ticket','tidy','return']);
+        // The guest starts parking a cart while the host takes the shopping list.
+        const [ticket,tidy]=await Promise.all([active(host,'ticket'),active(guest,'tidy')]);
+        await guest.key('KeyE',true);
+        try {
+          await delay(660);
+          await host.press('KeyE');
+          await everyone(g=>ready(g,seq+1));
+          await everyone(g=>ready(g,seq+2,5200));
+        }finally{await guest.key('KeyE',false);}
+        const actions=(await get(host)).log.slice(-2);
+        assert.deepEqual(actions.map(a=>a.id),[ticket.id,tidy.id]);
+        assert(actions[0].by==='mj'&&actions[1].by!=='mj');
+        await same();await guest.shot('crew-simultaneous');
+        console.log('PASS concurrent hold and signing across stations');
+        continue;
+      }
       const p=cashier.includes(id)?guest:host;
       if(!(await p.pose()).lock){await p.click();await delay(360);}
       const {after}=await playStation(p,await p.read(info),sites);
@@ -122,8 +141,22 @@ async function together(pages){
     await use(picker,box,1);
     await same();assert.deepEqual((await get(host)).cargo,['苹果箱']);
     await picker.shot('crew-carry');
-    const fill=await active(picker,'fill');
-    await use(picker,fill,2);
+    assert.deepEqual((await get(host)).own,[]);
+    assert.deepEqual((await get(picker)).own,['苹果箱']);
+    await picker.press('KeyY');await delay(300);
+    assert.deepEqual((await get(host)).own,[],'handoffs must be local');
+    const helper=count===2?host:guest;
+    if(!(await helper.pose()).lock){await helper.click();await delay(320);}
+    await helper.walk(...sites.stock.stand,true);
+    await delay(230);await picker.press('KeyY');
+    await until(async()=>(await get(helper)).own.length===1,'handoff');
+    await delay(260);await same();
+    assert.deepEqual((await get(picker)).own,[]);
+    await helper.shot('crew-handoff');
+    await picker.read('NS.net.requestNight("@pass",2);void 0');await delay(180);
+    assert.deepEqual((await get(helper)).own,['苹果箱'],'no duplicate handoff');
+    const fill=await active(helper,'fill');
+    await use(helper,fill,2);
     await delay(260);await same();
     assert.equal((await get(host)).wallet,4);
     assert.equal((await get(host)).log.filter(m=>m.id==='fill').length,1);

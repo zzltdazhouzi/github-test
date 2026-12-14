@@ -103,7 +103,15 @@
     var raw=Number.isFinite(amount)&&amount>0?amount:20;
     var damage=Math.max(1,Math.round(raw*(level==='easy' ? .65:level==='hard'?1.22:1)));
     target.hp=Math.max(0,target.hp-damage);
-    return before-target.hp;
+    var dealt=before-target.hp,n=st.night;
+    if(n&&NS.time.state.day===7&&st.run.unlock.icePack&&!n.usedIce&&target.hp>0&&target.hp<=60){
+      n.usedIce=true;
+      target.hp=Math.min(100,target.hp+20);
+      var msg='昨晚的冰袋派上用场了 · 心态 +20';
+      if(target===st)host.toast(msg);else NS.net.nightReply(target.id,msg);
+      host.emit('night:ice',{to:target.id||'mj'});
+    }
+    return dealt;
   }
   function damagePlayer(amount, by, doSplash) {
     if (NS.net && NS.net.isDowned())return false;
@@ -1003,7 +1011,7 @@
     speedMul: function () {
       var m = st.buffs.speedMul;
       if (st.endless.affix && st.endless.affix.id === 'nitro') m *= 1.18;
-      if (st.night && st.night.cargo.length) m *= st.run.flags.trolley ? 0.92 : 0.82;
+      if(st.night&&nights.delivery.carried().length)m*=nights.delivery.trolley()?0.92:0.82;
       return m;
     },
     isBlackout: function () {
@@ -1014,7 +1022,7 @@
     save: function () { return JSON.parse(JSON.stringify(st)); },
     restore: function (saved) {
       Object.assign(st, saved);
-      if (st.night) nights.refresh(true);
+      if(st.night){nights.delivery.restore();nights.refresh(true);}
       var W = host.W;
       if (W.cageDoor) {
         W.cageDoor.open = st.cageOpen;

@@ -75,7 +75,7 @@
         pack('box','stock','抱起苹果箱','苹果箱'),
         job('fill','fr_apple','放下货箱，补齐苹果',2.2,{ drop:'苹果箱', restock:'fresh', pay:2 }),
         weigh('apples','称苹果打价签',grams,500,'一斤是 500 克。称重小票放在苹果袋口。'),
-        job('mop','freshSpill','擦干生鲜区地面',3.8,{ clean:'freshSpill',pay:1 }),
+        job('mop','freshSpill','擦干生鲜区地面',3.8,{ clean:'freshSpill',pay:1,note:'工单可以分头做。Z 换一件，按住 Tab 看队友和工位。' }),
         job('ticket','register','取一号顾客的代购单',0,{ note:'顾客｜还得去接孩子，能帮忙拿两样东西吗？' }),
         [shelf('basketA',order[0],'装袋 · '),shelf('basketB',order[1],'装袋 · ')],
         sale('change',[[M.stations[order[0]].name,priceA],[M.stations[order[1]].name,priceB]],priceA+priceB>=19?30:20,seed),
@@ -84,7 +84,7 @@
         pack('chilled','handTruck','接下常温车上的冷藏箱','待检冷藏箱'),
         job('tempCheck','freezerA','读出冷柜温度',1.4,{note:'冷冻柜 −18°C　冷藏箱上写着 2–6°C。送错了会冻坏。'}),
         puzzle('temp','dr_milk','处理冷藏箱','去向确认 · 保存温度 2–6°C',['冷冻柜 −18°C','冷藏柜 4°C','常温货架 22°C'],1,'再看一眼箱子上的温度。',{drop:'待检冷藏箱',pay:1}),
-        job('docket','serviceDesk','盖冷藏验收章',1.4,{note:'送货员陈师傅｜餐厅还有一盘试吃，收完赶紧洗。'}),
+        job('docket','serviceDesk','盖冷藏验收章',1.4,{note:'送货员陈师傅｜试吃盘要洗干净。白班查得严。'}),
         pack('return','dining','收走过期的试吃盘','试吃盘'),
         job('returnBin','wcSink','清洗试吃盘',2.8,{drop:'试吃盘',pay:1}),
         choose('receipt','bossDesk','核对本班小票','老板说多印了一张。第二张小票怎么办？',[
@@ -144,7 +144,7 @@
         job('key','lockerA','取下应急复位卡',1.6,{note:'卡背面写着 '+seq+'。'}),
         choose('plan','fire','分配应急电池','这块电池只能接一处。',[
           {text:'点亮员工通道',flag:'hallPower',link:['guard',1]},
-          {text:'保住冷链',flag:'coldPower',link:['ironman',1],pay:2}]),
+          {text:'保住冷链 · 运输多 21 秒',flag:'coldPower',link:['ironman',1],pay:2}]),
         job('meter','palletA','找到备用模块',1.6,{cargo:'备用模块'}),
         job('fit','breaker2','装入备用模块',2.2,{drop:'备用模块',note:'分路恢复顺序：'+seq}),
         job('testRelay','bossPA','试通三路指示灯',0,{panel:'relay',start:[1,2,4,5][Math.abs(seed)%4],retry:'线路保护。按键可以重复切换，目标是三灯全亮。'}),
@@ -185,15 +185,15 @@
         job('routeMap','directory','翻出撤场路线图',1.45,{note:'维修箱固定在购物车，冷链箱接门厅冷源，干粮送服务台。'}),
         job('powerBox','breaker2','检查门厅电源负载',1.7,{note:'门厅最多接一台设备。取出冷链箱之后要留心箱体温度。'}),
         choose('prep','cart','选择转运办法','购物车可以装两箱，经过货架会发出噪声。',[
-          {text:'用车 · 每趟两箱',flag:'trolley'},
+          {text:'用车 · 每趟两箱 · 噪声大',flag:'trolley'},
           {text:'徒手 · 安静搬运',flag:'quietCarry',link:['guard',1]}]),
         [pack('supplyCold','fz_dump','提取冷链箱','冷链箱'),pack('supplyTool','handTruck','取出维修箱','维修箱'),pack('supplyFood','stock','搬出干粮箱','干粮箱')],
         [job('sealCold','exit','接入门厅冷源',1.8,{drop:'冷链箱',flag:'coldReady'}), job('sealTool','cart','固定维修箱',2.1,{drop:'维修箱',flag:'toolsReady'}), job('sealFood','serviceDesk','分发干粮',1.6,{drop:'干粮箱',pay:3})],
         job('routeCheck','rollup','查看货运出口',2.1,{note:'卷帘门焊死了。唯一能出去的地方还是正门。'}),
         job('address','cctvDesk','调取监控 · 查入口',0,{camera:1,clue:'车头朝南。玻璃门外的蓝车还能用。'}),
         choose('cache','rocket','分配最后一笔班费','留给明晚的物资，现场领取。',[
-          {text:'加厚围裙 · 4 包',cost:4,unlock:'apron'},
-          {text:'备用应急灯 · 3 包',cost:3,unlock:'lamp'},
+          {text:'加厚围裙 · 挡 2 次撞击 · 4 包',cost:4,unlock:'apron'},
+          {text:'应急灯 · 提前预警 · 3 包',cost:3,unlock:'lamp'},
           {text:'保留辣条',flag:'reserve'}]),
         job('seal','fire','检查消防通道',2,{unlock:'route'}),
         job('call','bossPhone','回复最后一通电话',0,{note:'小丑老板｜明天不用打卡了。你已经在里面了。'}),
@@ -217,6 +217,34 @@
     return tasks.map(function (t) { return Array.isArray(t) ? t : [t]; });
   }
   // 留下过凭证还不够，最后一晚要有人能拿到它。
+  // A row is a barrier inside a branch. Independent branches share an entry and a join.
+  // Keep the printed order as the solo route, but allow team members to split up.
+  var branches = {
+    1: [['ticket','basketA','basketB','change'],['tidy','delivery','chilled','tempCheck','temp','docket'],['return','returnBin']],
+    2: [['shelfA'],['shelfB']],
+    3: [['audit_gr_rice','audit_dr_milk','audit_sn_chips','short'],['evidence','sealA','sealB','stamp']],
+    4: [['lamp','key'],['plan'],['meter']],
+    5: [['stubs','receipts','tapeB'],['copy']],
+    7: [['emergency','kit'],['counter','learn'],['lastLocker']]
+  };
+  function offers(day,rows,done,page) {
+    var group=branches[day],current=rows[page];
+    if(!current)return [];
+    function unfinished(t){return !done[t.id];}
+    if(!group||!group.some(function(ids){return ids.includes(current[0].id);}))return current.filter(unfinished);
+    var result=[];
+    group.forEach(function(ids){
+      var batch=rows.find(function(row){return ids.includes(row[0].id)&&row.some(unfinished);});
+      if(batch)result.push.apply(result,batch.filter(unfinished));
+    });
+    return result;
+  }
+  function cartAt(now,n) {
+    var home=M.stations.cart.point,elapsed=now-((n.cartReady||0)-18);
+    var out=elapsed>=0&&elapsed<9,k=out?Math.min(1,elapsed/2.1):0,j=out?Math.min(1,(9-elapsed)/2.4):0;
+    return {x:home[0]-.39*k*j,z:home[2]-3.05*k*(2-k)*j,yaw:out?Math.PI+.10*Math.sin(elapsed*6)*j:-.3,
+      rolling:out&&elapsed<2.1};
+  }
   function ending(r) {
     var f=r.flags, l=r.links;
     var first=r.proof.includes('副联'), returned=r.proof.includes('重号订单');
@@ -242,5 +270,5 @@
     };
   }
 
-  NS.nightBook = { ending: ending, titles: titles, briefs: briefs, endings: endings, schedule: schedule, circuits: circuits };
+  NS.nightBook = { cartAt:cartAt, price:price, offers:offers, ending: ending, titles: titles, briefs: briefs, endings: endings, schedule: schedule, circuits: circuits };
 })();

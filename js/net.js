@@ -384,7 +384,7 @@
         }
         var p = st.peers[id] || addOrUpdatePeer({ id: id, name: d.name, skin: d.skin, role: d.role });
         p.tx = d.x; p.tz = d.z; p.tyaw = d.yaw;
-        p.crouch = !!d.crouch; p.downed = !!d.downed; p.rescueLeft = d.rescueLeft || 0;
+        p.hidden=!!d.hidden; p.hp=d.hp; p.crouch = !!d.crouch; p.downed = !!d.downed; p.rescueLeft = d.rescueLeft || 0;
         p.hasGun = !!d.hasGun; p.weapon = d.weapon; p.ride = !!d.ride;
       });
     }
@@ -673,13 +673,13 @@
     var mState = NS.modes.state(), players = {};
     players[st.id] = {
       name: st.name, skin: st.skin, role: 'host', x: host.P.x, z: host.P.z, yaw: host.P.yaw,
-      crouch: !!host.G.crouch, downed: st.downed, rescueLeft: st.downedLeft, hp: mState.hp,
+      crouch: !!host.G.crouch, hidden:host.playerHidden(), downed: st.downed, rescueLeft: st.downedLeft, hp: mState.hp,
       hasGun: mState.hasGun, weapon: NS.weapons.state().cur, ride: mState.scooterOn
     };
     Object.values(st.peers).forEach(function (p) {
       players[p.id] = {
         name: p.name, skin: p.skin, role: p.role,
-        x: p.tx, z: p.tz, yaw: p.tyaw, crouch: p.crouch, downed: p.downed,
+        x: p.tx, z: p.tz, yaw: p.tyaw, crouch: p.crouch, hidden:p.hidden, downed: p.downed,
         rescueLeft: p.rescueLeft, hp: p.hp, armor:p.armor||0, notice:p.notice, hasGun: mState.hasGun, weapon: p.weapon, ride: mState.scooterOn
       };
     });
@@ -760,7 +760,15 @@
     beginNightHold:function(id,seq,ch){crew.begin(id,seq,ch);},
     nightReply:function(id,text,kind,data){crew.reply(id,text,kind,data);},
     useFixture:function(id,hold){return crew.shared(id,hold);},
+    // Canonical worker IDs are "mj" for the host and the relay ID for each guest, also on guest views.
     localId:function(){return isGuestMatch()?st.id:'mj';},
+    worker:function(id){
+      if(id===(isGuestMatch()?st.id:'mj'))return {id:id,name:st.name||'MJ',x:host.P.x,z:host.P.z,yaw:host.P.yaw,
+        downed:st.downed,hidden:host.playerHidden(),hp:NS.modes.state().hp};
+      var p=st.peers[id==='mj'?st.hostId:id];
+      if(!p)return null;
+      return {id:id,name:p.name||'队友',x:p.tx,z:p.tz,yaw:p.tyaw,downed:p.downed,hidden:p.hidden,hp:p.hp};
+    },
     update: update,
     createRoom: createRoom,
     joinRoom: joinRoom,

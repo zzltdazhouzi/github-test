@@ -10,16 +10,16 @@
     function toHost(kind,id,seq,answer,channel){
       if(!s.matchId||s.isHost)return;
       wire.pose();
-      wire.send({t:'interact',kind:kind,id:id,seq:seq,answer:answer,channel:channel||0,order:++request,to:s.hostId});
+      wire.send({t:'interact',kind:kind,id:id,day:NS.time.state.day,seq:seq,answer:answer,channel:channel||0,order:++request,to:s.hostId});
     }
     function begin(id,seq,channel){
       if(s.isHost||!s.matchId)return;
-      if(pending&&pending.id===id&&pending.seq===seq&&pending.channel===(channel||0))return;
+      if(pending&&pending.id===id&&pending.channel===(channel||0))return;
       pending={id:id,seq:seq,channel:channel||0};
       toHost('hold',id,seq,null,channel);
     }
     function finish(id,seq,answer,channel){
-      toHost('commit',id,seq,answer,channel);
+      toHost('commit',id,pending&&pending.id===id?pending.seq:seq,answer,channel);
       pending=null;
     }
     function shared(id,hold){
@@ -61,6 +61,9 @@
     }
     function inspect(peer,id,seq,channel) {
       if(!available(peer)||typeof id!=='string'||id.length>80)return;
+      if(id==='@pa')return mode().night&&seq===mode().night.seq&&channel&&peer.channel===channel&&
+        NS.modes.nights.near(actor(peer),'cctvDesk')?{pa:true}:null;
+      if(id==='@pass')return mode().night&&seq===mode().night.seq?{pass:true}:null;
       if(id==='@trap')return seq===-1&&mode().hasGun&&!peer.channel&&NS.weapons.state().trapsLeft>0 ? {trap:true} : null;
       if(id[0]==='@'){
         var obj=host.sharedInteraction(id.slice(1));
@@ -68,14 +71,17 @@
         return {id:id,obj:obj,hold:obj.hold?obj.hold():0};
       }
       var m=mode(), n=m.night, api=NS.modes.nights;
-      if(!n||m.act!==1||n.seq!==seq)return;
+      if(!n||m.act!==1||!Number.isSafeInteger(seq)||seq<0||seq>n.seq)return;
+      // A clock-in from another station does not cancel a validated hold. New
+      // requests still have to start against the current host revision.
+      if(n.seq!==seq&&(!peer.holding||peer.holding.id!==id||peer.holding.seq!==seq))return;
       var a=actor(peer),job=api.choices(a).concat(api.extras(a)).find(function(t){return t.id===id;});
       if(!job||!api.near(a,job.at)||api.conditions(job,a))return;
       if(job.camera && (channel!==job.camera||peer.channel!==channel))return;
       return {id:id,job:job,hold:job.camera?1.4:job.hold||0};
     }
     function handle(peer,msg){
-      if(!Number.isSafeInteger(msg.order)||msg.order<=(peer.order||0))return;
+      if((mode().night&&msg.day!==NS.time.state.day)||!Number.isSafeInteger(msg.order)||msg.order<=(peer.order||0))return;
       peer.order=msg.order;
       var op=inspect(peer,msg.id,msg.seq,msg.channel);
       if(msg.kind==='hold'){
@@ -90,6 +96,8 @@
           now()-hold.at+0.085<op.hold)){
         replyTo(peer.id,'长按被打断，请重新按住 E。');return;
       }
+      if(op.pa){NS.modes.nights.broadcast(actor(peer),msg.channel);return;}
+      if(op.pass){NS.modes.nights.delivery.handoff(peer.id);return;}
       if(op.trap){
         if(NS.weapons.placeTrap(actor(peer)))replyTo(peer.id,'奶渍已经铺好');
         wire.publish();return;
@@ -102,7 +110,7 @@
       }
       var api=NS.modes.nights,a=actor(peer);
       var before=mode().night.seq;
-      if(api.perform(a,msg.id,msg.seq,msg.answer,msg.channel)&&mode().night.seq===before+1){
+      if(api.perform(a,msg.id,before,msg.answer,msg.channel)&&mode().night.seq===before+1){
         replyTo(peer.id,'已完成 · '+op.job.label);
       }
     }

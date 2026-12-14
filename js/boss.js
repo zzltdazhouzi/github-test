@@ -35,7 +35,7 @@
       b.maxHp=b.hp=Math.round(420*(scale||1)*(1+others*0.16));
       b.volley=0; b.cycles=0; b.serial=0; b.lastSeen=null; b.openings=0; b.broken=false;
       b.started=time(); b.support=flag('guardCall')?'guard':flag('techCall')?'tech':flag('duckCall')?'duck':'';
-      b.supportStrong=b.support==='guard'?links('guard')>=2:b.support==='duck'?links('duck')>=2:!!flag('coldReady');
+      b.supportStrong=b.support==='guard'?links('guard')>=2:b.support==='duck'?links('duck')>=2:(links('ironman')>=2||!!flag('coldPower'));
       b.heard=null; b.chosen=''; b.pulse=0;
       lastHit=Object.create(null);
       hooks.task('act_boss','避开冲刺红线，趁老板喘气时反击',true);
@@ -78,6 +78,10 @@
       track(n===2?3.0:2.3);
       host.emit('boss:phase',{phase:n,hp:b.hp});
       hooks.hud();
+    }
+    function warningBonus(){
+      var pace=host.difficulty?host.difficulty():'normal';
+      return (st.run&&st.run.unlock&&st.run.unlock.lamp ? .58 : 0)+(pace==='easy' ? .46 : pace==='hard'?-.16:0);
     }
     function rest(seconds, tip) {
       var b=st.boss;
@@ -159,13 +163,13 @@
           return;
         }
         m={x:a.x,z:a.z,dx:dx,dz:dz,len:l,r:0.86,clearance:clearance,step:0};
-        cue('line',1.8,'冲刺锁定 · 横移');
+        cue('line',1.8+warningBonus(),'冲刺锁定 · 横移');
       } else if (b.phase===2) {
         m={x:p.x,z:p.z,r:b.support==='duck'?1.5:2.0};
-        cue('soup',2.15,'当心热汤 · 离开圆圈');
+        cue('soup',2.15+warningBonus(),'当心热汤 · 离开圆圈');
       } else {
         m={x:a.x,z:a.z,r:b.team>=3?5.7:5.0};
-        cue('blast',2.35,'广播倒数 · 躲到货架后');
+        cue('blast',2.35+warningBonus(),'广播倒数 · 躲到货架后');
       }
       b.chosen=p.id; b.cycles++;
       a.path=null;a.speed=0;

@@ -68,7 +68,7 @@
     var ms=NS.modes.state(),now=NS.time.state.realSec;
     if(a.netStatus && NS.net.isGuestMatch())return a.netStatus;
     var action=a.st.intent || verbs[a.actId] || '走动',rel=a.rel.mj||0;
-    var hostile=a.st.pursuing||a.actId==='lunge'||a.actId==='duckChase'||a.actId==='snap'||
+    var hostile=a.st.pursuing||a.actId==='lunge'||(a.id==='duck'&&a.actId==='chase'&&a.actT>1.5)||a.actId==='snap'||
       (a.id==='clown'&&NS.modes.clownControlled()&&ms.act!==5)||
       (a.id==='lecturer'&&a.actId==='turboDrift'&&a.alert);
     var side=hostile?'hostile':a.alert||a.anger>=35||rel<0||a.st.warning?'alert':rel>=20?'friendly':'neutral';
@@ -93,7 +93,13 @@
     var h=a.mem.heard[a.mem.heard.length-1];
     if(!h||w.time-h.t>6||h.t<=(a.st.checked||-1))return false;
     a.st.intent='查看动静';a.alert=true;
-    if(go(a,[h.x,h.z],1.97,dt)!=='moving'){a.st.checked=h.t; N.cd(a,'browse',1.1);}
+    if(go(a,[h.x,h.z],1.97,dt)!=='moving'){
+      a.st.checked=h.t;N.cd(a,'browse',1.1);
+      if(a.id==='poodle'&&!N.onCd(a,'lurk')){
+        // Wait by a recent sound instead of homing in on the player's hidden position.
+        a.st.lurk=w.time+5.6;a.st.lastWhisper=w.time+2.8;N.cd(a,'lurk',16);
+      }
+    }
     return true;
   }
   var loops={
@@ -150,6 +156,12 @@
       }
       a.pose='idle';
       if(onDuty&&hear(a,w,dt))return;
+      if(dog&&!sees&&w.time<a.st.lurk){
+        a.st.intent='守在拐角';a.pose='ambush';a.alert=false;
+        a.yaw+=Math.sin(w.time*1.7)*dt*.45;
+        if(w.time>a.st.lastWhisper){a.st.lastWhisper=w.time+9;N.say(a,'poodle_hum',{prio:1});}
+        return;
+      }
       if(dog&&sees&&!N.onCd(a,'mirror')){
         a.st.intent='复读';a.pose='ambush';turn(a,[target.x,target.z],dt);
         if(!a.st.repeat){a.st.repeat=w.time+2.4;N.say(a,'poodle_hum',{prio:1});}

@@ -69,12 +69,13 @@
     return { seed: NS.npc.seed || Math.floor(NS.npcApi.rnd() * 2147483647), flags: {}, links: {}, proof: [], unlock: {}, history: [] };
   }
   function freshNight() {
-    return { page: 0, seq: 0, done: {}, cargo: [], notes: [], circuit: 0, closed: false, mistakes: 0, earnings: 0,
+    return { page: 0, seq: 0, done: {}, cargo: [], carriers:{}, transfer:0, notes: [], circuit: 0, closed: false, mistakes: 0, earnings: 0,
       started: NS.time.state.realSec, changed: NS.time.state.realSec, flags: {}, actionLog: [] };
   }
   NS.attachNightMode = function (st, host, hooks) {
+    var delivery=NS.attachDelivery(st,host);
     var seenNotes=new Set(),tape=null, terminal=NS.terminals.create($,host.A);
-    var prompt = null, interactions = [], steps = [], lastKey = '', lastText = '', selected = 0, side = -1;
+    var prompt = null, interactions = [], steps = [], lastKey = '', lastText = '', selected = 0, selectedId = null, side = -1;
     var now = function () { return NS.time.state.realSec; };
     var day = function () { return NS.time.state.day; };
     var guest = function () { return NS.net && NS.net.isGuestMatch(); };
@@ -82,25 +83,32 @@
     function live() { return active() && !st.finished && !st.night.closed && !host.G.over; }
     function group() { return steps[st.night.page] || []; }
     function left() { return group().filter(function (e) { return !st.night.done[e.id]; }); }
-    function choices() {
+    function worker(actor){return actor&&actor.id||NS.net.localId();}
+    function choices(actor) {
       if (!live() || st.act !== 1) return [];
-      var pending = left(), n = st.night;
+      var n=st.night, pending=book.offers(day(),steps,n.done,n.page);
       // 最后营业的取货与卸货可交错，不要求一个人抱着三箱走。
       if (pending.some(function (t) { return t.id.indexOf('supply') === 0; })) {
-        var drop = steps[n.page + 1].filter(function (t) { return n.cargo.includes(t.drop); });
-        if (n.cargo.length >= (st.run.flags.trolley ? 2 : 1)) return drop;
-        pending = pending.concat(drop);
+        pending=delivery.available(pending,steps[n.page+1],worker(actor));
       }
-      return pending;
+      var mine=delivery.carried(worker(actor));
+      if(mine.length&&pending.length>1)pending=pending.filter(function(t){return !t.cargo||!delivery.check(t,worker(actor));});
+      if(mine.length&&pending.length>1)pending.sort(function(a,b){return Number(mine.includes(b.drop))-Number(mine.includes(a.drop));});
+      return pending.map(function(t){
+        return t.pick&&NS.market.itemState(t.pick)!=='ok'
+          ?Object.assign({},t,{hold:2.45,label:'拆备用箱 · '+M.stations[t.pick].name})
+          :t;
+      });
     }
-    function extras() {
+    function extras(actor) {
       if(!live()||st.act!==1)return [];
       var n=st.night,x=n.director,out=[];
       if(x&&x.offer&&now()<x.offer.expires)out.push(Object.assign({optional:true,pay:x.offer.kind==='relief'?0:2},x.offer));
       if(NS.market.broken('light'))out.push({optional:true,id:'relay_'+(x&&x.counts.fault||0),kind:'relay',label:'提前恢复西排照明',at:'breaker2',hold:2.4});
-      if(day()>=3&&now()>=(n.cartReady||0))out.push({optional:true,id:'rattle',kind:'cart',label:'推空车制造动静',at:'cart',hold:0});
+      if(day()>=3&&now()>=(n.cartReady||0)&&!n.cartOwner)out.push({optional:true,id:'rattle',kind:'cart',label:'推空车制造动静',at:'cart',hold:0});
       if(day()>=4&&now()>=(n.extReady||0))out.push({optional:true,id:'shelter',kind:'shelter',label:'拉下防火帘 · 甩开追兵',at:'fire',hold:0.65});
-      if(day()>=4&&!n.done.sip&&st.hp<100)out.push({optional:true,id:'sip',kind:'sip',label:'洗脸提神 · 恢复 18 心态',at:'wcSink',hold:1.5});
+      var health=actor&&Number.isFinite(actor.hp)?actor.hp:st.hp;
+      if(day()>=4&&!n.done.sip&&health<100)out.push({optional:true,id:'sip',kind:'sip',label:'洗脸提神 · 恢复 18 心态',at:'wcSink',hold:1.5});
       return out;
     }
     function extraKey(n){
@@ -117,8 +125,8 @@
         n.extReady=now()+55;
         n.curtainUntil=now()+9;
         NS.npc.list().forEach(function(a){
-          if(!a.st.pursuing&&!a.st.warning)return;
-          a.st.pursuing=false;a.st.warning=0;a.alert=false;a.mem.seen={};
+          if((!a.st.pursuing&&!a.st.warning)||Math.abs(a.z-M.smokePartition.z)>3.2||Math.abs(a.x-M.smokePartition.x)>6)return;
+          a.st.pursuing=false;a.st.warning=0;a.alert=false;a.mem.seen={};a.st.intent='被帘子挡住';
           NS.npcApi.cd(a,'reset',9);
         });
         host.A.slide();host.toast('防火帘挡住了视线 · 9 秒');
@@ -201,7 +209,7 @@
     function bind(t) {
       var s = M.stations[t.at];
       var obj = {
-        nightId:t.id, pos:new host.THREE.Vector3().fromArray(s.point), key:'E', prio:t.optional?4:10, range:3.45, rangeMul:1, angle:1.1,
+        nightId:t.id, nightHold:t.hold, pos:new host.THREE.Vector3().fromArray(s.point), key:'E', prio:t.optional?4:10, range:3.45, rangeMul:1, angle:1.1,
         enabled:function () { return live() && !prompt && (!t.expires||t.expires>now()); },
         near:function () { return reachable(host.P,t.at); },
         label:function () { return conditions(t,host.P) || '<b>E</b> ' + (t.hold ? '按住 · ' : '') + t.label; },
@@ -214,7 +222,7 @@
     }
     function objectFX() {
       var n = st.night;
-      NS.market.showCargo(n.cargo.length > 0 && !st.run.flags.trolley);
+      NS.market.showCargo(delivery.carried().length>0&&!delivery.trolley());
       NS.market.showSpill('aisleSpill',!!(n.director&&n.director.offer&&n.director.offer.kind==='leak'));
       NS.market.showSpill('freshSpill',day() === 1 && !!n.done.fill && !n.done.mop);
     }
@@ -226,21 +234,35 @@
         seenNotes.add(key);
         host.phone(m.from,m.text,{quiet:i!==n.notes.length-1});
       });
-      var id = active() ? [day(),n.seq,n.page,n.closed,st.act,extraKey(n)].join('.') : '';
+      var id = active() ? [day(),n.seq,n.page,n.closed,st.act,n.transfer,extraKey(n),NS.market.loss()].join('.') : '';
       if (!force && id === lastKey) return;
-      var same=!force&&lastKey.split('.').slice(0,5).join('.')===id.split('.').slice(0,5).join('.');
-      lastKey = id;
-      if(same){ interactions.forEach(host.delInt);interactions.length=0; }
-      else { side=-1;selected = 0; clearInts(); }
+      var continuing=active()&&lastKey.split('.')[0]===String(day())&&live()&&st.act===1;
+      var old=continuing?interactions.slice():[];
+      var tracked=continuing&&side<0&&selected>0&&selectedId;
+      lastKey=id;
+      if(!continuing){side=-1;selected=0;selectedId=null;clearInts();}
       document.body.classList.toggle('night-mode',active());
       $('shift-close').hidden = !active() || !n.closed;
       if (!active()) return;
       loadSteps(); objectFX();
-      var list = choices();
-      list.concat(extras()).forEach(bind);
-      if(same)return;
+      var list=choices(), available=list.concat(extras());
+      function wanted(id){return available.some(function(t){return id===t.id;});}
+      // Preserve the interaction object while others sign off independent jobs. The
+      // input loop uses object identity to measure an uninterrupted hold.
+      if(prompt&&!wanted(prompt.id))clearDialog();
+      if(tape&&!wanted(tape.job.id))tape=null;
+      old.forEach(function(it){
+        if(available.some(function(t){return t.id===it.nightId&&t.hold===it.nightHold;}))return;
+        host.delInt(it);interactions.splice(interactions.indexOf(it),1);
+      });
+      available.forEach(function(t){
+        if(!interactions.some(function(it){return it.nightId===t.id;}))bind(t);
+      });
+      selected=tracked?Math.max(0,list.findIndex(function(t){return t.id===tracked;})):0;
+      if(!selected)selectedId=null;
+      if(!continuing||!extras()[side])side=-1;
       if (list.length) {
-        lastText = taskLabel(list[0]);
+        lastText = taskLabel(list[selected]);
         host.removeTask('shift_job');
         host.addTask('shift_job',lastText);
       } else host.removeTask('shift_job');
@@ -271,11 +293,17 @@
       NS.audio.bgm('shift');
       refresh(true);
       note(book.briefs[day()]);
+      if(day()===7&&st.run.unlock.icePack)note('冰袋已放进急救箱。本班首位心态不超过 60 的同事自动恢复 20 点。','冷链组');
       host.emit('night:start',{day:day()});
+    }
+    function completedRows(){
+      return steps.reduce(function(total,batch){
+        return total+Number(batch.every(function(t){return st.night.done[t.id];}));
+      },0);
     }
     function progress(){
       if(!active())return null;
-      var ratio=st.night.page/Math.max(1,steps.length);
+      var ratio=completedRows()/Math.max(1,steps.length);
       if(day()!==7)return ratio;
       if(st.act===1)return ratio*.46;
       if(st.act===2)return .48;
@@ -321,10 +349,15 @@
       if(t.optional)auxiliary(t,actor);
       if (t.flag) r.flags[t.flag] = true;
       if (t.unlock) r.unlock[t.unlock] = true;
-      if (t.cargo) n.cargo.push(t.cargo);
-      if (t.drop) n.cargo.splice(n.cargo.indexOf(t.drop),1);
+      delivery.apply(t,worker(actor));
       if (t.restock) NS.market.restock(t.restock);
-      if (t.pick) NS.market.take(t.pick);
+      if (t.pick && !NS.market.take(t.pick)){
+        // A customer may have emptied the facing while we were on our way.
+        // Opening reserve stock costs time and makes noise, but never locks a sale.
+        NS.market.setItem(t.pick,'taken');
+        NS.market.noise(actor.x,actor.z,9,4,'carton');
+        note('货架空了，从底柜拆出一份'+M.stations[t.pick].name+'。','理货记录');
+      }
       if (t.restoreItem) NS.market.setItem(t.restoreItem,'ok');
       if (t.proof && !r.proof.includes(t.proof)) r.proof.push(t.proof);
       if (t.link) link(t.link[0],t.link[1]);
@@ -346,7 +379,7 @@
     }
     function perform(actor, id, seq, answer, channel) {
       if (guest() || !live() || st.act !== 1 || seq !== st.night.seq || host.G.paused || host.G.caughtBy) return false;
-      var n = st.night, t = choices().concat(extras()).find(function (v) { return v.id === id; });
+      var n = st.night, t = choices(actor).concat(extras(actor)).find(function (v) { return v.id === id; });
       if (!t || !reachable(actor,t.at) || (t.camera && channel !== t.camera)) return false;
       if (t.drop && !n.cargo.includes(t.drop)) return false;
       var reason=conditions(t,actor);if(reason)return reject(actor,reason);
@@ -392,22 +425,43 @@
       var rec=tape;tape=null;
       return submit(rec.job,undefined,rec.channel);
     }
+    // The intercom uses the camera's service area. The host chooses the emitting
+    // speaker, and the usual NPC hearing / occlusion rules apply.
+    var speakers=['','cart','register','gr_rice','freezerA','sn_chips','fr_apple','bossRoster','van'];
+    function broadcast(actor,channel) {
+      var n=st.night;
+      if(!live()||st.act!==1||day()<2||!Number.isInteger(channel)||!speakers[channel]||
+         !reachable(actor,'cctvDesk')||host.G.cctvDown||now()<(n.paReady||0))return false;
+      if(guest()){NS.net.requestNight('@pa',n.seq,null,channel);return true;}
+      var station=M.stations[speakers[channel]],p=station.stand;
+      n.paReady=now()+24;
+      n.pa={channel:channel,x:p[0],z:p[1],until:now()+7,by:worker(actor)};
+      NS.market.noise(p[0],p[1],19,6,'speaker');
+      host.emit('night:pa',n.pa);
+      NS.net.publishState();return true;
+    }
+    function talk(){
+      var c=host.G.cctvChannel;
+      if(!host.G.cctvOpen||!broadcast(host.P,c))host.A.click();
+    }
     function tapeUI() {
       var el=$('shift-tape'),g=host.G;
       el.hidden=!g.cctvOpen;
       if(!g.cctvOpen){tape=null;return;}
-      var t=recording(),c=g.cctvChannel;
+      var t=recording(),c=g.cctvChannel,n=st.night,wait=Math.ceil((n.paReady||0)-now());
+      var pa=c&&day()>=2&&st.act===1?'　｜　'+(wait>0?'广播冷却 '+wait+' 秒':'F 分区广播引开附近的人'):'';
+      function show(text){if(el.textContent!==text+pa)el.textContent=text+pa;}
       if(!t){
         var note=st.night.notes.slice().reverse().find(function(v){return v.from==='监控回放';});
-        el.textContent=note?'已留证　'+note.text+'\nE 离开监控':'实时监控　选择 1–8 查看单路';return;
+        show(note?'已留证　'+note.text+'\nE 离开监控':'实时监控　选择 1–8 查看单路');return;
       }
       var first='工单 '+t.label+'　　'+(c?'CAM 0'+c:'按 1–8 放大对应画面');
       if(!tape||tape.job.id!==t.id){
-        el.textContent=first+(c?'\n没有匹配记录。留意左上角的机位名称。':'');return;
+        show(first+(c?'\n没有匹配记录。留意左上角的机位名称。':''));return;
       }
       var elapsed=now()-tape.start;
       var text=elapsed>=1.4?t.clue+'　　空格 留证':'回放同步　'+Math.floor(100*elapsed/1.4)+' %';
-      if(el.textContent!==first+'\n'+text)el.textContent=first+'\n'+text;
+      show(first+'\n'+text);
     }
     function replayFigure(channel) {
       if(!live()||!host.G.cctvOpen)return null;
@@ -418,6 +472,7 @@
       return null;
     }
     function conditions(t,actor) {
+      var carry=delivery.check(t,worker(actor));if(carry)return carry;
       var crouch=actor===host.P?host.G.crouch:actor.crouch;
       var lamp=actor===host.P?host.G.flashOn:actor.flashOn;
       if(t.stealth&&(!crouch||lamp))return '关掉手电，蹲下才能避开值班窗。';
@@ -439,30 +494,38 @@
         } else if (code === 'KeyE' || code === 'Escape') clearDialog();
         return true;
       }
+      if(code==='KeyY'&&NS.net.inMatch()&&delivery.carried().length){delivery.handle();return true;}
       if(code==='KeyJ'&&extras().length){side++;if(side>=extras().length)side=-1;host.A.click();return true;}
       if (code==='KeyZ'&&side>=0){side=-1;host.A.click();return true;}
       if (code === 'KeyZ' && choices().length > 1) {
-        selected = (selected+1)%choices().length; host.A.click();
+        selected = (selected+1)%choices().length;selectedId=choices()[selected].id;host.A.click();
         host.setTaskText('shift_job',taskLabel(focus())); return true;
       }
       return false;
     }
+    var heardPA=0;
     function tick() {
       if (!active()) return;
-      tapeUI();
+      delivery.tick();tapeUI();
+      var pa=st.night.pa;
+      if(pa&&pa.until>now()&&pa.until!==heardPA){
+        heardPA=pa.until;
+        if(Math.hypot(pa.x-host.P.x,pa.z-host.P.z)<14||host.G.cctvOpen)host.A.beep();
+        if(!host.G.cctvOpen)host.toast('分区广播 · '+M.stations[speakers[pa.channel]].name);
+      }
       if (prompt && !reachable(host.P,prompt.at)) clearDialog();
       refresh(false);
     }
     function reset() {
-      seenNotes.clear(); tape=null; $('shift-tape').hidden=true;
+      heardPA=0;seenNotes.clear(); tape=null; $('shift-tape').hidden=true;
       clearInts(); steps=[]; lastKey=''; selected=0;side=-1;
       $('shift-close').hidden = true;
       document.body.classList.remove('night-mode');
       $('clocksub').textContent = '67超市 · 夜班暴走';
     }
-    return { active:active, progress:progress, begin:begin, complete:complete, completed:completed, tick:tick, reset:reset, focus:focus, choices:choices, extras:extras, perform:perform, near:reachable,
-      input:input, watch:watch, capture:capture, replayFigure:replayFigure, conditions:conditions, link:link, note:note, refresh:refresh, cancel:clearDialog, choosing:function () { return !!prompt; },
-      title:function () { return book.titles[day()]; }, stepCount:function () { return steps.length; },
+    return { delivery:delivery, active:active, progress:progress, begin:begin, complete:complete, completed:completed, tick:tick, reset:reset, focus:focus, choices:choices, extras:extras, perform:perform, near:reachable,
+      input:input, watch:watch, talk:talk, broadcast:broadcast, capture:capture, replayFigure:replayFigure, conditions:conditions, link:link, note:note, refresh:refresh, cancel:clearDialog, choosing:function () { return !!prompt; },
+      title:function () { return book.titles[day()]; }, completedRows:completedRows, stepCount:function () { return steps.length; },
       save:save, readPrevious:function(){return readSave(true);}, readSave:function () { return readSave() || readSave(true); } };
   };
 })();

@@ -381,6 +381,7 @@
   var askMj = {
     id: 'askMj', cd: 50, commit: 1.5,
     score: function (a, w) {
+      if(NS.modes.state().night&&NS.modes.state().run.links.duck>0)return 0;
       if (w.hidden || w.hunt || N.onCd(a, 'askMj') || a.anger < 30 || N.wallet() < 2) return 0;
       return N.dist(a, w.P.x, w.P.z) < 7 && w.los(a.x, a.z, w.P.x, w.P.z) ? 0.85 : 0;
     },
@@ -394,7 +395,7 @@
           a.d.s = 1; a.d.t = w.time;
           N.face(a, w.P.x, w.P.z, 1);
           N.say(a, 'duck_ask_mj', { prio: 2, force: true });
-          a.onPaid = function () { N.angerAdd(a, -100); N.relAdd(a, 'mj', 20); N.say(a, 'duck_paid', { prio: 1 }); a.st.refused = 0; };
+          a.onPaid = function () { if(NS.modes.state().night)NS.modes.nights.link('duck',1);N.angerAdd(a, -100); N.relAdd(a, 'mj', 20); N.say(a, 'duck_paid', { prio: 1 }); a.st.refused = 0; };
           offerPay(a, w, 2, '<b>E</b> 给鸭子 2 包棍母辣条');
         }
         return;
@@ -408,15 +409,30 @@
     id: 'chase', cd: 40, commit: 2,
     score: function (a, w) {
       if (w.hidden || w.hunt) return 0;
+      if(NS.modes.state().night&&(NS.modes.state().run.links.duck>0 || w.agents.some(function(other){return other!==a&&other.st.pursuing;})))return 0;
       if (a.act === duckChase) return a.actT < 14 ? 0.9 : 0;          // 追到一半别被自己打断
       return a.st.refused && !N.onCd(a, 'chase') ? 0.9 : 0;
     },
-    start: function (a) { a.st.refused = 0; a.alert = true; N.say(a, 'duck_angry', { prio: 2, force: true }); },
+    start: function (a,w) {
+      a.st.refused=0;a.alert=true;
+      var shift=NS.modes.state().night;
+      if(shift){a.st.intent='举起欠薪单';w.emit('pursuit:warn',{id:a.id,x:a.x,z:a.z,target:a.targetId||'mj'});}
+      N.say(a,'duck_angry',{prio:2,force:!shift});
+    },
+    stop:function(a){a.st.intent='';a.alert=false;},
     tick: function (a, w, dt) {
+      if(NS.modes.state().night){
+        if(a.actT<1.65){a.pose='talk';return;}
+        a.st.intent='追讨垫款';
+      }
       var r = seenMove(a, w, a.def.speed.run, dt);
       a.pose = 'chase'; a.alert = true;
       if (!r) return true;
-      if (canGrab(a, w, 0.9)) { N.catchPlayer(a); return true; }
+      if (canGrab(a, w, 0.9)) {
+        if(NS.modes.state().night){N.hurt(a.targetId||'mj','duck',10,0,0);NS.market.noise(a.x,a.z,10,4,'wages');}
+        else N.catchPlayer(a);
+        return true;
+      }
       if (a.actT > 14) return true;
     }
   };

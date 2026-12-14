@@ -17,6 +17,9 @@ export const info='(()=>{const m=NS.modes.state();return {day:NS.time.state.day,
 export async function playStation(p,s,sites){
   const {read,press,shot,walk,face,key}=p, state=()=>read(info);
   let t=s.goals[0];
+  if(s.run.flags.trolley&&s.night.done.supplyCold&&!s.night.done.supplyTool&&s.night.cargo.length===1){
+    t=s.goals.find(o=>o.id==='supplyTool');assert(t,'a second trolley slot must be available');await press('KeyZ');
+  }
   assert(t,'no active goal');
   if(t.circuit) {
     const seq=s.night.notes.find(l=>l.text.includes('分路恢复顺序')).text.split('：')[1].split(' → ');
@@ -76,6 +79,13 @@ export async function playStation(p,s,sites){
     assert(await read('NS.debug.G.cctvOpen'));
     await press('Digit3');
     assert.equal((await state()).night.seq,s.night.seq,'wrong camera cannot supply evidence');
+    if(t.id==='tape'){
+      await press('KeyF');
+      const alarm=await until(async()=>(await state()).night.pa,'PA lure',4000);
+      assert.equal(alarm.channel,3);
+      await press('Digit4');await press('KeyF');await delay(240);
+      assert.deepEqual((await state()).night.pa,alarm,'shared cooldown');
+    }
     await press('Digit'+t.camera);await press('Space');
     assert.equal((await state()).night.seq,s.night.seq,'still syncing');
     await until(()=>read('document.getElementById("shift-tape").textContent.includes("空格 留证")'),'review footage',5500);

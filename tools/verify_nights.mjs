@@ -17,7 +17,7 @@ async function play(p){
     assert.equal(s.err,'');
     assert.deepEqual(p.errors,[]);
     if(s.day!==oldDay){
-      console.log('NIGHT',s.day,s.wallet,s.run.proof,s.run.links);
+      console.log('NIGHT',s.day,'seed',s.run.seed,s.wallet,s.run.proof,s.run.links);
       assert.equal(s.day,oldDay+1);
       assert.equal(s.run.history.length,oldDay);
       oldDay=s.day;
@@ -41,7 +41,7 @@ async function play(p){
     }
     if(s.act!==1){assert.equal(s.day,7);return finale(p);}
     const {t,after}=await playStation(p,s,sites);
-    if(t.id==='box'||t.id==='fit'){
+    if(process.env.NS_NO_RELOAD!=='1'&&(t.id==='box'||t.id==='fit')){
       await p.load();
       await click('#continue-night');await delay(650);
       const restored=await state();
