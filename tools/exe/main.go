@@ -304,6 +304,22 @@ func main() {
         delete snap.time;
         D.applyCheckpoint(snap);
         tests.cpOk = tests.cpOk && Math.abs(D.G.min - snap.min) < 0.01;
+        // Also start a real first shift, inspect its mounted pack and let
+        // the normal snapshot reader restore it. Leave user storage untouched.
+        var assets=NS.models.stats;
+        tests.models = assets.total>=127 && assets.loaded===assets.total && !assets.failed.length &&
+          Object.keys(assets.placed).length===assets.total;
+        tests.theme = !!document.getElementById('shift-close') &&
+          getComputedStyle(document.querySelector('#shift-close')).position==='fixed';
+        NS.modes.start('nights');
+        D.update(.05);
+        var first=NS.modes.nights.focus(),v6=D.snapshot();
+        tests.shift = NS.time.state.day===1 && first && first.id==='card' &&
+          NS.modes.state().hp===100 && NS.market.wallet()===2 && v6.mode.night.seq===0;
+        D.applyCheckpoint(v6); D.update(.05); D.render();
+        tests.restore = NS.modes.nights.focus().id==='card' && NS.modes.state().run.seed===v6.mode.run.seed &&
+          NS.market.wallet()===2 && document.body.classList.contains('night-mode');
+        D.applyCheckpoint(snap);
         // 5. Test execute -> die cleanup
         D.startHunt(true);
         D.execute();
@@ -425,7 +441,7 @@ func checkSmokeReport(raw string) error {
 	if report.ErrText != "" || len(report.Caught) != 0 || len(report.GraphBad) != 0 {
 		return fmt.Errorf("page errors=%q, JS exceptions=%v, blocked paths=%v", report.ErrText, report.Caught, report.GraphBad)
 	}
-	for _, name := range []string{"diffOk", "hideOk", "huntStarted", "huntEnded", "cpOk", "dieOk"} {
+	for _, name := range []string{"diffOk", "hideOk", "huntStarted", "huntEnded", "cpOk", "dieOk", "models", "theme", "shift", "restore"} {
 		if !report.Tests[name] {
 			return fmt.Errorf("check failed: %s", name)
 		}
@@ -440,6 +456,12 @@ func runSmokeHTTPCheck(baseURL string) error {
 		"/three.min.js",
 		"/js/game.js",
 		"/js/wayfinding.js",
+		"/js/shift-delivery.js",
+		"/js/shift-floor.js",
+		"/js/shift-coop.js",
+		"/js/nights.js",
+		"/js/night-book.js",
+		"/js/boss.js",
 		"/assets/ui/shift.css",
 		"/js/vendor/gltf-loader.js",
 		"/assets/models/retail/checkout_lane_220.glb",
