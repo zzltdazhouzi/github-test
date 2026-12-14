@@ -44,9 +44,11 @@
 | [GAME_DESIGN_OUTLINE.md](GAME_DESIGN_OUTLINE.md) | 《夜班 · 67超市》剧情与玩法总大纲（V0.1 草案，待团队讨论定稿） |
 | [夜班67超市_剧情与玩法大纲.html](夜班67超市_剧情与玩法大纲.html) | 离线可视化 HTML 版大纲（可直接发给开发者双击阅读或导出 PDF） |
 | [VERIFY.md](VERIFY.md) | 自动化与功能验证记录、复现步骤与回归检查说明 |
+| [ART_PIPELINE.md](ART_PIPELINE.md) | 模型接入、节点和降级 |
+| [ART_MANIFEST.csv](ART_MANIFEST.csv) | 127 个游戏模型及其散列 |
 | [ASSET_HOOKS.md](ASSET_HOOKS.md) | 外部美术/贴图/音频挂载接口说明 |
 | [ASSET_REQUESTS.md](ASSET_REQUESTS.md) | 美术与素材需求清单 |
 | [ROCKET_MAP.md](ROCKET_MAP.md) | 火箭浣熊中立 NPC 地图点位与行为说明 |
 | [VOICE_PIPELINE.md](VOICE_PIPELINE.md) | 空间语音引擎与 `tools/voice-import.js` 导入管线说明 |
-| [VOICE_REQUESTS.md](VOICE_REQUESTS.md) | 全角色配音台词需求表（12 角色、235 条台词） |
+| [VOICE_REQUESTS.md](VOICE_REQUESTS.md) | 全角色配音台词需求表（12 角色、242 条台词） |
 | `shots/` | 历次功能验收与角色姿态截图 |

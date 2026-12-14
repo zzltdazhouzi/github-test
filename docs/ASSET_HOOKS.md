@@ -1,58 +1,41 @@
-# 《夜班 · 67超市》外置素材对接与热加载清单（ASSET_HOOKS）
+# 67超市 · 外置素材和降级
 
-> 所有外置素材均支持**热加载覆盖**，无需修改代码或重新构建：将音频放入 `assets/audio/`、贴图放入 `assets/tex/` 对应路径（打包版 `NightShift.exe` 亦可直接放在 EXE 同级 `assets/` 目录下），刷新或重启即可生效；文件缺失时自动优雅降级为 WebAudio 程序化合成音、程序化贴图与中文字幕，零报错运行。
+## 交付边界
 
----
+V6.0 的环境模型由协作者交付，入口见 [ART_PIPELINE.md](ART_PIPELINE.md)。模型、贴图、音频、角色对白分开登记。Node 读取仓库文件，Windows 版优先使用 EXE 同级 `assets/` 内受支持的同名资源，其余从嵌入包读取。替换后重启或刷新。需要新增清单、逻辑或路径时，修改仓库后重新打包。
 
-## 一、动态 4 轨 BGM 音频路径（`js/audio.js`）
+环境图形的固定参考为米制、Y 轴向上、+Z 朝向。静物与枢轴都先匹配原点。改模型不应改变工位激活距离、移动碰撞、门扇和区域灯光的语义。随包的 [127 个模型](ART_MANIFEST.csv) 有单独的文件散列。启动地址增加 `?art=proxy` 可验证整套几何回退。库存、动效、价签与玻璃门在 [美术流程](ART_PIPELINE.md) 中说明。
 
-| 轨道名 | 外置文件路径 | 触发时机 | 推荐时长与节拍氛围 | 缺失时降级行为 |
-| --- | --- | --- | --- | --- |
-| `shift` | `assets/audio/bgm_shift.mp3` | 第一幕荒诞打工 / 无尽黑市休整 | 60~90s 循环，轻松魔性超市电子小调（115 BPM） | WebAudio 程序化电子风琴小调循环 |
-| `chase` | `assets/audio/bgm_chase.mp3` | 第二幕红温追逐 / 无尽波次交战 | 60s 循环，140 BPM 紧迫贝斯鼓点 | WebAudio 140BPM 贝斯鼓点合成循环 |
-| `boss` | `assets/audio/bgm_boss.mp3` | 第四幕胖小丑三阶段 Boss 战 | 60s 循环，155 BPM 史诗鬼畜电音 | WebAudio 155BPM 强节奏 Boss 电子循环 |
-| `escape` | `assets/audio/bgm_escape.mp3` | 第五幕踹门骑电瓶车大逃亡 | 45s 循环，欢快明亮合成器飙车旋律 | WebAudio 明快冲刺合成器旋律 |
+## 七轨配乐
 
----
+`js/audio.js` 根据 `NS.modes` 的阶段切换 `assets/audio/bgm_<键名>.mp3`。文件解码失败时可使用 Web Audio 合成声部。场景声和收银提示由独立音效路径控制，角色发声时压低配乐。
 
-## 二、GPT-SoVITS 角色配音热加载路径（`js/voice.js` + `js/voice-data.js`）
+| 键名 | 使用环境 | 速度与小节 |
+|---|---|---|
+| shift | 入职、普通营业和黑市间歇 | 88 BPM，24 小节 |
+| closing | 库存调查和临近停业 | 74 BPM，20 小节 |
+| outage | 分区停电和应急照明 | 60 BPM，16 小节 |
+| chase | 脱身和无尽普通波 | 142 BPM，24 小节 |
+| armed | 取得牛奶道具，准备对质 | 116 BPM，16 小节 |
+| boss | 三阶段店长战 | 136 BPM，24 小节 |
+| escape | 出门和骑车离开 | 124 BPM，16 小节 |
 
-> 完整 235 条台词见自动生成文档 [docs/VOICE_REQUESTS.md](VOICE_REQUESTS.md)。以下列出本次大改版**核心新增台词槽位**：
+七首循环由 [render.py](../tools/score/render.py) 离线生成，代码自带音符、节奏和音色。重生成需要 Python、NumPy、SciPy 与 FFmpeg。保留既有广播 `radio.mp3` 与首遇音乐 `rocket_dance.mp3`，两者的素材来源及授权范围独立于七首新曲。外发参照 [署名记录](../assets/ART_CREDITS.txt) 及项目已有授权。
 
-| 角色 | 台词 ID | 外置文件路径 | 字幕正文 | 触发时机 |
-| --- | --- | --- | --- | --- |
-| 小丑老板 | `clown_chase_1` | `assets/audio/voice/clown/clown_chase_1.mp3` | 不准下班！货架还没舔干净呢，回来干活！ | 第二幕红温追逐开启 |
-| 小丑老板 | `clown_chase_2` | `assets/audio/voice/clown/clown_chase_2.mp3` | 敢跑？！我今天就让你见识一下什么叫67连锁老板的压迫感！ | 追逐加速 |
-| 小丑老板 | `clown_boss_p1` | `assets/audio/voice/clown/clown_boss_p1.mp3` | 小样，还撬我仓库锁？看我把讲师也吹出来陪你练练！ | 第四幕 Boss Phase 1 |
-| 小丑老板 | `clown_boss_p2` | `assets/audio/voice/clown/clown_boss_p2.mp3` | 67餐厅领域展开！今天谁不点碗大面，谁就别想出这个大门！ | 第四幕 Boss Phase 2 |
-| 小丑老板 | `clown_boss_p3` | `assets/audio/voice/clown/clown_boss_p3.mp3` | 你小子拿过期牛奶糊我脸？！老子红温了！保安、讲师全给我上！ | 第四幕 Boss Phase 3 |
-| 小丑老板 | `clown_slime` | `assets/audio/voice/clown/clown_slime.mp3` | 哎呀滑了滑了！这啥牌子酸奶这么粘啊！ | Boss 粘液满槽摔倒 |
-| 小丑老板 | `clown_surrender` | `assets/audio/voice/clown/clown_surrender.mp3` | 行行行，姑奶奶算我怕了！大门钥匙给你，快骑你那小电驴滚蛋吧！ | Boss 0 HP 爆钥匙求饶 |
-| 轮椅讲解师 | `lecturer_drift` | `assets/audio/voice/lecturer/lecturer_drift.mp3` | 注意前方盲区！老夫轮椅二档起步，涡轮飘移直接锁喉！ | 响应哨声高速漂移 |
-| 轮椅讲解师 | `lecturer_bite` | `assets/audio/voice/lecturer/lecturer_bite.mp3` | 咔嚓！让你不交周报，先咬一口再说！ | 近身疯狂啃咬玩家 |
-| 轮椅讲解师 | `lecturer_spin` | `assets/audio/voice/lecturer/lecturer_spin.mp3` | 哪个缺德鬼地上倒奶？！我轮椅打滑原地转圈啦！ | 中粘液弹或踩陷阱旋转打滑 |
-| 火箭浣熊 | `rk_cage_hint` | `assets/audio/voice/rocket/rk_cage_hint.mp3` | 仓库那铁笼子锁锈透了，直接拿东西撬开！里面有把老伙计M870！ | 提示去后仓围笼夺枪 |
-| 火箭浣熊 | `rk_market_open` | `assets/audio/voice/rocket/rk_market_open.mp3` | 波间休整20秒！火箭军火黑市开张，有零食的全都掏出来！ | 无尽模式黑市小摊开张 |
-| 火箭浣熊 | `rk_escape` | `assets/audio/voice/rocket/rk_escape.mp3` | 钥匙到手了！去正门一脚踹开，骑上小电驴直接冲锋！ | 第五幕拿到大门钥匙 |
-| MJ（玩家） | `mj_meme_67` | `assets/audio/voice/mj/mj_meme_67.mp3` | 67牛逼！这班我是上不了一点了！ | 梗轮盘 1 |
-| MJ（玩家） | `mj_meme_mj` | `assets/audio/voice/mj/mj_meme_mj.mp3` | 我叫MJ，正宗蜘蛛侠披红围裙上早班，怎么了？！ | 梗轮盘 2 |
-| MJ（玩家） | `mj_meme_help` | `assets/audio/voice/mj/mj_meme_help.mp3` | 救命啊哥们！胖小丑和轮椅讲师全冲我来了！ | 梗轮盘 3 |
-| MJ（玩家） | `mj_meme_friendly` | `assets/audio/voice/mj/mj_meme_friendly.mp3` | 自己人别开枪！再喷我一屏幕都是奶了喂！ | 梗轮盘 4 |
-| MJ（玩家） | `mj_milkface` | `assets/audio/voice/mj/mj_milkface.mp3` | 我靠！哪个缺德队友拿过期牛奶糊我一脸？！ | 糊脸特效触发 |
-| MJ（玩家） | `mj_rescue_call` | `assets/audio/voice/mj/mj_rescue_call.mp3` | 我倒了！快按E拉我一把，还有20秒就变配料了！ | 联机倒地求救 |
-| MJ（玩家） | `mj_rescue_ok` | `assets/audio/voice/mj/mj_rescue_ok.mp3` | 谢啦兄弟！反手就是一发M870！ | 被队友救起 |
+## 角色对白与空间音效
 
----
+`js/voice-data.js` 与 `js/rocket-data.js` 定义台词、说话人和触发。`js/voice.js` 查找 `assets/voice/manifest.json`，开发模式另用 `assets/voice_dev/manifest.json`。当前正式对白没有已导入的语音片段。画面保留角色名牌与字幕，走出对话范围会收起。不要把测试音、音乐或空白文件统计成正式对白。
 
-## 三、AI 生图 / 外置写实贴图热覆盖路径（`js/textures.js` & `js/player-skins.js`）
+```powershell
+node tools/voice-import.js --list --char clown
+node tools/voice-import.js --doc docs/VOICE_REQUESTS.md
+node tools/voice-import.js --check
+```
 
-| 模块 | 外置图片路径 | 建议分辨率 | 用途说明 |
-| --- | --- | --- | --- |
-| 员工外观 | `assets/tex/skins/mj_classic.png` | 512×512 PNG | 爱慕杰红蓝蜘蛛侠围裙印花覆盖贴图 |
-| 员工外观 | `assets/tex/skins/mj_dark.png` | 512×512 PNG | 黑化共生体 MJ 围裙覆盖贴图 |
-| 员工外观 | `assets/tex/skins/intern_67.png` | 512×512 PNG | 67超市金牌实习生围裙/反光背心贴图 |
-| 员工外观 | `assets/tex/skins/milk_ranger.png` | 512×512 PNG | 奶娃冲锋手奶牛花纹围裙贴图 |
-| 员工外观 | `assets/tex/skins/warehouse_king.png` | 512×512 PNG | 后仓搬砖战神战术背心贴图 |
-| 超市海报/贴纸 | `assets/tex/paper_old.jpg` | 1024×1024 JPG | 清单背景纸张贴图 |
-| 实拍商品货架 | `assets/tex/real_prod/*.jpg` | 512×512 JPG | 超市货架商品高清材质（已自动扫描加载） |
-| 独立电台音乐 | `assets/audio/radio.mp3` | MP3 | 店内收音机实景曲目热替换 |
+仅导入已获授权的声音。文件命名、变体和清单格式参阅 [语音流程](VOICE_PIPELINE.md) 和 [台词清单](VOICE_REQUESTS.md)。`node tools/verify_audio.mjs` 验证七轨浏览器解码、声道、接缝、墙体遮挡、静音与混音恢复，不能代替配音听审。
+
+## 替换前检查
+
+- 自制或已获授权的资产放在 `assets/`，记录来源、许可、作者、加工方式和原件位置。
+- 接入后跑 `node tools/verify_art.mjs --files`、`node tools/check_map.mjs`。实机检查正常与损坏模型、监控视角、开关门、房主和客机。
+- 进入独立版前重新运行 `tools/build_exe.ps1`。在空目录启动并检查烟测日志，确保没有碰巧使用仓库旁的素材。

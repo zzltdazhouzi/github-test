@@ -1,3 +1,108 @@
+# V6.0 七夜异变 · 验证报告
+
+2026-12-14。基线 `77437a1`，分支 `feat/v6-seven-nights`。Windows x64、Node 24.19.0、Chrome 158.0.8127.109、ANGLE D3D11 和 RTX 4060。桌面版使用 Go 1.27.5 与本机 WebView2。
+
+## 通关实测
+
+先在未改动的 V5 归档中完成五幕流程，用时 88.805 秒，剩余心态 17。[基线审查](handoffs/2026-12-14_V5_BASELINE.md) 记录了连续命中跨阶段、餐厅坐标和寻路问题。
+
+各夜交班时间以游戏秒计，最后一夜计到骑车撤离。通关客户端通过 CDP 读取路网、当前工单、角色姿态和屏幕提示，用移动键、鼠标、E、终端按键及点击完成玩法。没有瞬移、跳幕、改血量、关伤害、改时钟或直接给钥匙。脚本知道路线，也不需要读完每句台词。它不能代表真人首次游玩时长。
+
+| 流程 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 合计 | 结局 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 单人保留凭据，读档两次 | 199 | 176 | 207 | 194 | 162 | 198 | 136 | 21:12 | 早班来接人了 |
+| 单人收款，打卡纸和劳保支线 | 196 | 207 | 229 | 204 | 163 | 225 | 147 | 22:51 | 代班店长 |
+| 双人分工，独立配置 | 223 | 175 | 213 | 167 | 169 | 200 | 197 | 22:24 | 早班来接人了 |
+
+- 保留凭据的种子为 `962159028`。抱起苹果箱和装好备用模块后各回大厅读档一次，核对工单、货物、钱包及跨夜记录。故意找错零钱，重试成功。第六夜同车两箱，最终带出六份凭据。
+- 收款路线种子为 `1599415324`。三处打卡纸、软底鞋、手套、借用警卫卡、底账交还老板、徒手转运。保温截止 124.50 秒，79.02 秒接入冷源。第五夜取得备用工号，离店时剩 66 点心态。此前一次测试并发运行四个浏览器，模拟键盘在离目标 18 厘米处反复走过头。短距离改用蹲行，保留原到达阈值与交互断言，从第一夜重跑通过。
+- 双人从取票和推车分工、交货，到客机查录像、调取底账、撬笼、掀翻大碗，房主反击后带队撤离。最终两端 `run` 完全一致，包括七条工时记录和结局。店长 487 点，10 轮攻势，12 次鼠标点击。房主进度没有写入客机的本地档。
+- 快速班正常操作 109.66 秒，五次反击窗口，8 次点击。无尽实跑两轮 75 秒普通波及第三波店长，买医务包和陷阱，撤离并核对最高波次，未写入七夜存档。
+- 实测大多每晚 2–4 分钟，低于初设的 4–7 分钟。保留探索、临时工单和自由交班。五个结局分支均有离线断言，其中两个结局完成了全流程。四人覆盖开局、晚加入与交货。跨机器、外网延迟、真人首玩和长期高波次尚未验收。
+
+## 专项检查
+
+| 入口 | 实测 |
+|---|---|
+| `check_map.mjs` | 49 工位、165 路点、217 条边、21 区、127 碰撞体，连通性及站位通过 |
+| `verify_v2.mjs` | 离线及 DEFAULT、DIRECTOR、WORK、ENDGAME、IDLE 五个独立浏览器场景均退出 0。覆盖开场保护、黑市、工作、丢失视野、躲藏、暂停、25 次实际点击的三阶段战、骑车、检查点、双向救援和待机 120 秒 |
+| `check_nights.mjs` | 512 个种子 × 七班。检查工位、携带、工单与交班，以及事件前置、因果、预算、冷却、关系、时钟与可重复性 |
+| `check_delivery.mjs` | 货权、防隔墙、防重复、两人离岗、恢复、保温边界、超温报警与冰袋 |
+| `check_boss.mjs` | 近距离后退、红线锁定、同一击合并、反击上限、阶段锁、护罩持续 50 秒、遮挡、单次备用卡、四人缩放和五种结局 |
+| `verify_saves.mjs` | 正常工作后构造 16 类恢复或校验样本，覆盖截断、校验不符、旧工单重排和双档损坏。另测拒绝覆盖、配额异常、继续与重复结算 |
+| `verify_ui.mjs` | 1440×900、1024×660、800×600。大厅、带班、大小地图、帮助、手机和店灯开关通过。初始 47 个工位可达，围笼和电驴两点解锁前不可达，终局解锁后再验 |
+| `verify_art.mjs` | 127 个文件校验、加载和挂载通过，样本 1052 ms，108 批，643258 个合批模板及静物三角形。模拟一个 404 和一个损坏 GLB 后挂载 125 个，其余回退。全部禁用时程序几何能继续开班。以上为资源统计 |
+| `verify_audio.mjs` | 七段立体声配乐解码、循环接缝、左右定位、遮挡、预警、静音、配乐压低与恢复通过。正式语音清单 `items` 为空，未进行角色配音听审 |
+| `verify_crew.mjs` | Node 房间双人整周、四人短流程。另测超距、过期工单、跳过长按、重复奖励。用同机独立浏览器，未连接四台实体电脑 |
+| `tools/exe/server_test.go` | 逐个请求 Go 内嵌的 127 个 GLB，核对 HTTP 状态、MIME、文件头和长度。双人及四人连接 Go 房间交货、签收、结算通过 |
+
+## Windows 单文件
+
+`tools/build_exe.ps1` 编译通过。复制 EXE 到空目录，用独立数据目录运行 `--smoke-test`。HTTP 成功，WebView2 画布 1582×853，`graphBad=[]`，脚本异常为空。难度、藏身、旧猎杀接口启动与结束、检查点、模型、主题音乐、七夜启动、还原和死亡十项均为真。去重后 127 个内嵌 GLB 路径，无磁盘外置素材、无 404，退出 0。
+
+本地文件 30,825,472 字节，SHA-256 为 `38713B4A5A475D3173B8BAFC525585C82BBF8B6A364F121311B7139B63F58E05`。该值仅对应本地交付。Go 工具链与打包时间可能使 CI 文件散列不同。`go test ./...` 与 `go vet -unsafeptr=false ./...` 通过。完整 vet 仍有既有 Win32 指针提示。
+
+## 截图
+
+| 店内 | 调查 | 合作 |
+|---|---|---|
+| [V5 开局](shots/v6/v5.jpg) · [第一夜](shots/v6/01-store.jpg) | [第二夜录像](shots/v6/02-replay.jpg) · [第三夜盘点](shots/v6/03-missing.jpg) | [客机分工](shots/v6/crew.jpg) |
+| [路线](shots/v6/map.jpg) · [联动开关](shots/v6/04-panel.jpg) | [第五夜工号锁](shots/v6/05-roster.jpg) · [第六夜转运](shots/v6/06-delivery.jpg) | [店长广播](shots/v6/07-broadcast.jpg) |
+
+截图来自不同轮次。客机分工图特意使用 `?art=proxy` 核对美术降级下的操作。
+
+## 复现
+
+在仓库根目录运行。建议 Node 22+ 与 Chrome 或 Edge，可用 `NS_VERIFY_BROWSER` 指定浏览器。另开一个终端运行 `node tools/serve.js 8168`。下列各段使用独立 PowerShell 会话，联机测试独占房间。
+
+```powershell
+node tools/check_map.mjs
+node tools/verify_v2.mjs
+node tools/verify_art.mjs --files
+node tools/render_outline.mjs --check
+
+$env:NS_VERIFY_ORIGIN='http://127.0.0.1:8168/'
+$env:NS_SHOTS='screenshots/v6'
+node tools/verify_v2.mjs
+foreach ($case in 'DIRECTOR','WORK','ENDGAME','IDLE') {
+  Set-Item -LiteralPath "Env:NS_VERIFY_$case" -Value '1'
+  try {
+    node tools/verify_v2.mjs
+    if ($LASTEXITCODE) { throw "scenario failed $case" }
+  } finally { [Environment]::SetEnvironmentVariable("NS_VERIFY_$case",$null,'Process') }
+}
+node tools/verify_art.mjs
+node tools/verify_saves.mjs
+node tools/verify_audio.mjs
+node tools/verify_ui.mjs
+node tools/verify_quick.mjs
+node tools/verify_endless.mjs
+node tools/verify_nights.mjs
+```
+
+```powershell
+$env:NS_VERIFY_ORIGIN='http://127.0.0.1:8168/'
+$env:NS_ROUTE='cash'
+$env:NS_SIDETRIP='1'
+$env:NS_NO_RELOAD='1'
+node tools/verify_nights.mjs
+```
+
+```powershell
+$env:NS_VERIFY_ORIGIN='http://127.0.0.1:8168/'
+$env:NS_CREW_WEEK='1'
+node tools/verify_crew.mjs
+$env:NS_CREW_WEEK='0'
+$env:NS_CREW='4'
+node tools/verify_crew.mjs
+```
+
+在 Windows 运行 `tools/build_exe.ps1`。切到 `tools/exe` 执行 `go test -count=1 ./...`。要验证内置联机服务，设置 `NS_EXE_CREW=1`，使用 `NS_CREW=2` 或 `4`，执行 `go test -count=1 -timeout 40m -v -run TestEmbedded .`。将生成的 EXE 独立复制到空目录，指定 `NS_SMOKE_LOG` 和 `NS_DATA_DIR` 为新的日志路径和空白配置路径，运行 `夜班.exe --smoke-test`。检查退出码和 `SMOKE_REPORT`。
+
+专项负例、旧功能隔离和异常恢复才使用状态注入。上方通关记录来自独立正常输入客户端。旧版记录保留在下方。
+
+---
+
 # 验证记录（《夜班 · 67超市》大改版）
 
 本文件只记录**实际执行过**的验证命令、覆盖场景与实测输出。
