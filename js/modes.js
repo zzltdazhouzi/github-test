@@ -3,13 +3,14 @@
   'use strict';
   var NS = (window.NS = window.NS || {});
   var Story = NS.story || {};
-  var host = null;
+  var host = null, nights;
   var reportDesk, register, guestCanReport = false;
   var REPORT_RANGE = 3.2, CHALLENGE_RANGE = 3.2;
 
   var st = {
     active: false,
-    mode: 'story',       // 'story' | 'endless'
+    mode: 'story',       // nights 七夜 / story 快速班 / endless 无尽
+    run: null, night: null,
     act: 1,              // 故事模式 1..5
     actT: 0,
     cageOpen: false,
@@ -82,7 +83,7 @@
   function isGuest() { return NS.net && NS.net.isGuestMatch(); }
 
   function panelOpen() {
-    return st.finished || (st.active && !isGuest() && st.mode === 'endless' &&
+    return st.finished || !!(st.night && st.night.closed) || (st.active && !isGuest() && st.mode === 'endless' &&
       !st.scooterOn && (st.endless.phase === 'shop' || st.endless.phase === 'extract'));
   }
 
@@ -178,7 +179,8 @@
       var showNav = st.active && !st.finished && st.hasKey && !st.scooterOn && host && host.P;
       kn.classList.toggle('show', !!showNav);
       if (showNav) {
-        var tgtX = st.doorKicked ? -2.35 : 0, tgtZ = st.doorKicked ? 7.35 : 5.85;
+        var target = st.doorKicked ? NS.marketData.poi.scooter : NS.marketData.poi.frontdoor;
+        var tgtX = target[0], tgtZ = target[2];
         var distM = Math.round(Math.hypot(tgtX - host.P.x, tgtZ - host.P.z));
         var fx = -Math.sin(host.P.yaw), fz = -Math.cos(host.P.yaw), dx = tgtX - host.P.x, dz = tgtZ - host.P.z;
         var deg = Math.round(Math.atan2(fx * dz - fz * dx, fx * dx + fz * dz) * 180 / Math.PI);     // 目标相对视线的方位角，屏幕顺时针为正
@@ -222,8 +224,11 @@
     delTask('act_work'); delTask('act_cage'); delTask('act_boss'); delTask('act_escape');
     var info = Story.acts && Story.acts[n];
     var title = info ? info.name : ('第' + n + '幕');
-    if (host && host.toast) host.toast(title);
+    if (host && host.toast && !st.night) host.toast(title);
 
+    if (st.night && n > 1) {
+      delTask('shift_job'); nights.refresh(true);
+    }
     if (n === 1) {
       if (NS.audio && NS.audio.bgm) NS.audio.bgm('shift');
       setTask('act_work', '第一幕：完成两项工作后，到老板办公室汇报', false);
@@ -478,7 +483,7 @@
     }
     if (NS.audio && NS.audio.doorKick) NS.audio.doorKick();
     if (host && host.toast) host.toast('铁笼门撬开了！快拾取里面的 M870 散弹枪！');
-    if (!isGuest() && st.mode === 'story' && st.act < 3) setAct(3);
+    if (!isGuest() && st.mode !== 'endless' && st.act < 3) setAct(3);
   }
 
   function pickupGun() {
@@ -490,22 +495,25 @@
     if (NS.audio) {
       if (NS.audio.shotgunPump) NS.audio.shotgunPump();
       /* 拿到枪的那一刻把「被追」的压抑整个换掉：音乐换成推进感，心跳和低频压迫退场 */
-      if (NS.audio.bgm && !isGuest() && st.mode === 'story' && !st.boss.on) NS.audio.bgm('armed');
+      if (NS.audio.bgm && !isGuest() && st.mode !== 'endless' && !st.boss.on) NS.audio.bgm('armed');
       if (NS.audio.setHeart) NS.audio.setHeart(0);
       if (NS.audio.setDread) NS.audio.setDread(0);
     }
     if (host && host.toast) host.toast('获得 M870 过期牛奶喷！左键开火 · R换弹 · B表情');
     if (!isGuest()) {
-      if (st.mode === 'story' && st.act < 3) setAct(3);
+      if (st.mode !== 'endless' && st.act < 3) setAct(3);
+      if (st.night) host.saveNight();
       if (st.mode === 'story') host.checkpoint();
     }
   }
 
   function canOpenCage() {
-    return !st.cageOpen && (!st.active || st.mode !== 'story' || st.act >= 2);
+    return !st.cageOpen && (st.mode === 'endless' || st.act === 2 || st.act === 3);
   }
 
   function evaluateStoryTransitions(ctx) {
+    if (ctx.mode === 'nights') return ctx.day === 7 && ctx.active && ctx.act === 3 && ctx.playerZone === 'cashier' &&
+      ctx.hasGun && !ctx.bossOrDomainActive && ctx.storyFlags.challenged ? 4 : 0;
     if (ctx.mode !== 'story' || !ctx.active || ctx.day !== 1 || !ctx.tutorialDone) return 0;
     /* 汇报只看「两件活干完没有」——目标栏写的就是这一句，不该再藏一条「必须干满 12 分钟」的时间门槛，
        否则玩家会站在办公室里不知道该干什么。 */
@@ -935,10 +943,14 @@
   }
 
   /* ================= 公共生命周期 ================= */
-  function start(modeName) {
+  function start(modeName, run) {
     reset();
     st.active = true;
-    st.mode = modeName === 'endless' ? 'endless' : 'story';
+    st.mode = modeName === 'nights' ? 'nights' : modeName === 'endless' ? 'endless' : 'story';
+    if (st.mode === 'nights') {
+      if (!run) NS.market.earn(2, '入职补贴', 'v6:sign');
+      nights.begin(run); syncHud(); return;
+    }
     if (NS.Rocket && NS.Rocket.giveSnacks) {
       var cur = NS.Rocket.state ? NS.Rocket.state().snacks : 0;
       if (cur < 4) NS.Rocket.giveSnacks(4 - cur, '开局启动资金');
@@ -952,6 +964,7 @@
   }
 
   function reset() {
+    if (nights) nights.reset();
     Object.assign(st, JSON.parse(initialState));
     guestCanReport = false;
     if (host && host.setSpeed) host.setSpeed(1);
@@ -983,6 +996,7 @@
 
   function update(dt, storyDt) {
     if (!st.active || st.finished) return;
+    if (st.night) nights.tick();
     if (isGuest()) {
       if (st.scooterOn) updateScooter(dt);
       return;
@@ -1040,6 +1054,10 @@
   NS.modes = {
     init: function (h) {
       host = h; bindShopButtons();
+      if (NS.attachNightMode) {
+        nights = NS.attachNightMode(st,host,{setAct:setAct});
+        NS.modes.nights = nights;
+      }
       reportDesk = new host.THREE.Vector3().fromArray(NS.marketData.poi.bossDesk);
       register = host.W.poi.register;
       bindStoryInteraction(reportDesk, REPORT_RANGE, '<b>E</b> 向老板汇报夜班工作', 'report', canReportStory, tryReportStory);
@@ -1117,12 +1135,13 @@
     clownControlled: function () { return st.active && (st.act >= 2 || st.boss.on || st.mode === 'endless'); },
     lecturerTurbo: function () {
       if (!st.active) return false;
-      if (st.mode === 'story') return st.act === 2 || st.act === 4;
+      if (st.mode !== 'endless') return st.act === 2 || st.act === 4;
       return st.endless.phase === 'combat';
     },
     speedMul: function () {
       var m = st.buffs.speedMul;
       if (st.endless.affix && st.endless.affix.id === 'nitro') m *= 1.18;
+      if (st.night && st.night.cargo.length) m *= st.run.flags.trolley ? 0.92 : 0.82;
       return m;
     },
     isBlackout: function () {
@@ -1133,6 +1152,7 @@
     save: function () { return JSON.parse(JSON.stringify(st)); },
     restore: function (saved) {
       Object.assign(st, saved);
+      if (st.night) nights.refresh(true);
       var W = host.W;
       if (W.cageDoor) {
         W.cageDoor.open = st.cageOpen;
@@ -1147,15 +1167,15 @@
         if (st.endless.phase === 'shop') renderShop();
       }
       if (NS.audio && NS.audio.bgm) {
-        NS.audio.bgm(st.scooterOn || (st.mode === 'story' && st.act === 5) ? 'escape' :
-          (st.boss.on ? 'boss' : (st.mode === 'story' ? (st.act === 1 ? 'shift' : 'chase') :
+        NS.audio.bgm(st.scooterOn || (st.mode !== 'endless' && st.act === 5) ? 'escape' :
+          (st.boss.on ? 'boss' : (st.mode !== 'endless' ? (st.act === 1 ? 'shift' : st.hasGun ? 'armed' : 'chase') :
             (st.endless.phase === 'combat' ? 'chase' : 'shift'))));
       }
       syncHud();
     },
     snapshot: function () {
       return {
-        active: st.active, mode: st.mode, act: st.act, cageOpen: st.cageOpen, hasGun: st.hasGun,
+        active: st.active, mode: st.mode, run: st.run, night: st.night, act: st.act, cageOpen: st.cageOpen, hasGun: st.hasGun,
         canReport: isGuest() ? guestCanReport : reportReady(),
         hasKey: st.hasKey, doorKicked: st.doorKicked, scooterOn: st.scooterOn, scooterDist: st.scooterDist, scooterSteer: st.scooterSteer,
         scooterSpeed: st.scooterSpeed, finished: st.finished,
@@ -1168,6 +1188,8 @@
       var prevAct = st.act, prevBoss = st.boss.on, prevScooter = st.scooterOn;
       st.active = !!snap.active;
       st.mode = snap.mode || st.mode;
+      st.run = snap.run || null;
+      st.night = snap.night || null;
       st.act = snap.act || 1;
       guestCanReport = !!snap.canReport;
       if (snap.cageOpen && !st.cageOpen) openCage();
@@ -1194,6 +1216,7 @@
         st.endless.affix = snap.endless.affix || null;
         st.endless.score = snap.endless.score || 0;
       }
+      if (st.night) nights.refresh(false);
       if (st.mode === 'story' && (st.act !== prevAct || !host.pending('net_act'))) {
         var act = Story.acts[st.act];
         if (act) setTask('net_act', act.name + '：' + act.tip, st.act > 1);

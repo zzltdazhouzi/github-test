@@ -106,6 +106,7 @@ try {
   await eventually(() => evaluate('Boolean(window.NS?.debug)'), 'game scripts', 45000);
   await shoot('r2_1_lobby');
 
+  await click('[data-mode=story]');
   await click('#gobtn');
   await press('KeyE');
   await eventually(() => evaluate('NS.modes.isActive()'), 'story starts');

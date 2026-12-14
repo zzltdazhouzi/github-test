@@ -552,7 +552,7 @@
 
   function registerInteractions() {
     var pos = new THREE.Vector3();
-    function near() { return distP() < 2.5 && !host.playerHidden(); }
+    function near() { return enabledTonight() && distP() < 2.5 && !host.playerHidden(); }
     function labelE() { return '<b>E</b> 跟它说话（' + tier().label + '）'; }
     function labelF() { return S.snacks > 0 ? '<b>F</b> 给它一包棍母辣条（还有 ' + S.snacks + ' 包）' : '<b>F</b> 给它棍母辣条（没有）'; }
     function labelG() {
@@ -681,8 +681,18 @@
     }
     R.animT += dt;
   }
+  function enabledTonight() {
+    var ms = NS.modes && NS.modes.state();
+    return !ms || !ms.night || NS.time.state.day >= 3 || !!ms.night.done.tape;
+  }
   function update(dt) {
     if (!host) return;
+    if (model) model.group.visible = enabledTonight();
+    if (speaker) speaker.visible = enabledTonight();
+    if (!enabledTonight()) {
+      if (R.hudDirty) { paintHud(); R.hudDirty=false; }
+      return;
+    }
     audio.preload();
     var on = visibleOnScreen();
     R.visT = on ? 0 : R.visT + dt;

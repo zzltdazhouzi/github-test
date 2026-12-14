@@ -506,7 +506,7 @@
     var mode = NS.modes && NS.modes.state();
     var tutorialDone = G.flags.tutorialDone !== false;
     var protect = !!(NS.onboarding && NS.onboarding.jobProtected && NS.onboarding.jobProtected());
-    var regularWork = !mode || !mode.active || mode.mode !== 'story' || mode.act === 1;
+    var regularWork = !mode || !mode.active || (mode.mode === 'story' && mode.act === 1);
     var p = PLAN[st.pi];
     if (taskDt > 0 && regularWork && !st.domain && tutorialDone && clock.day === 1 && p &&
         clock.shiftMin + 1e-9 >= p.min && !anyActive() && assign(p.job)) {
@@ -538,7 +538,7 @@
       }
     }
     if (st.domain && !(NS.net && NS.net.isGuestMatch())) updateDomain(worldDt === undefined ? taskDt : worldDt);
-    if (!st.pa && G.min >= 330) { st.pa = 1; pa('clown_pa_closing'); }
+    if (regularWork && !st.pa && G.min >= 330) { st.pa = 1; pa('clown_pa_closing'); }
   }
 
   function init(h) {
@@ -555,7 +555,17 @@
 
   NS.market = {
     init: init, update: update, snapshot: snapshot, restore: restore,
-    wallet: wallet, spend: spend, earn: earn,
+    wallet: wallet, spend: spend, earn: earn, noise: noise,
+    payNight: function (id, amount) {
+      var token = 'shift:' + NS.time.state.day + ':' + id;
+      if (paid.has(token)) return 0;
+      var value = earn(amount, '夜班工作', token);
+      st.done++; st.assigned++;
+      NS.modes.onJobPaid(value);
+      return value;
+    },
+    showCargo: function (on) { if (carryMesh) carryMesh.visible = !!on; },
+    showSpill: function (id,on) { spills[id] = !!on; fx.setSpill(id,!!on); },
     loss: function () { return st.loss; },
     workDone: function () { return st.done; }, workTotal: function () { return st.assigned; },
     bossMood: function () { return st.bossMood; },

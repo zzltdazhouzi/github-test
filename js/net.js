@@ -261,7 +261,7 @@
   function beginGuestMatch(m) {
     if (st.matchId === m.matchId) return;
     st.matchId = m.matchId;
-    st.matchMode = m.mode === 'endless' ? 'endless' : 'story';
+    st.matchMode = m.mode === 'nights' ? 'nights' : m.mode === 'endless' ? 'endless' : 'story';
     st.ffMilk = m.ffMilk !== false;
     var ffChk = $('opt-ff-milk'); if (ffChk) ffChk.checked = st.ffMilk;
     resetMatch();

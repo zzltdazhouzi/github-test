@@ -785,7 +785,7 @@
       },
       label: function () {
         var ms = NS.modes && NS.modes.state ? NS.modes.state() : null;
-        return (ms && !ms.hasKey && ms.mode === 'story') ? '<b>E</b> 小电驴（先击败胖小丑夺钥匙！）' : '<b>E</b> 跨上小电驴极速跑路！';
+        return (ms && !ms.hasKey && ms.mode !== 'endless') ? '<b>E</b> 小电驴（先击败胖小丑夺钥匙！）' : '<b>E</b> 跨上小电驴极速跑路！';
       },
       act: function () {
         if (NS.modes) NS.modes.mountScooter();
@@ -1789,6 +1789,7 @@
   function selectCCTV(channel) {
     channel = Math.max(0, Math.min(W.cams.length, channel | 0));
     G.cctvChannel = channel;
+    if (channel && NS.modes.state().night) NS.modes.nights.watch(channel);
     if (channel) G.cctvPage = Math.floor((channel - 1) / 4);
     $('cctvlabels').dataset.channel = channel;
     $('cctvlabels').dataset.page = G.cctvPage || 0;
@@ -1849,7 +1850,7 @@
       return;
     }
     var downed = !!(NS.net && NS.net.isDowned && NS.net.isDowned());
-    var modalOpen = ($('shop') && $('shop').classList.contains('show')) ||
+    var modalOpen = NS.modes.nights.choosing() || ($('shop') && $('shop').classList.contains('show')) ||
                     ($('extract') && $('extract').classList.contains('show')) ||
                     ($('awards') && $('awards').classList.contains('show'));
     var f = 0, r = 0;
@@ -1924,7 +1925,7 @@
     /* 第二幕（没枪、被追）卖场固定坏两盏顶灯，留一片暗区；拿到 M870 的那一刻全店亮回来——
        这是「有枪 / 没枪」最直观的反差，不是忘了开灯。 */
     var hunted = !!(NS.modes && NS.modes.state && (function (ms) {
-      return ms.active && ms.mode === 'story' && ms.act === 2 && !ms.hasGun && !ms.boss.on;
+      return ms.active && ms.mode !== 'endless' && ms.act === 2 && !ms.hasGun && !ms.boss.on;
     })(NS.modes.state()));
     if (!hunted) G.dim = null;
     else if (!G.dim) {
@@ -2152,9 +2153,9 @@
     g.fillStyle = '#4ade80'; (W.milkSupplySpots || []).forEach(function (p) { g.fillRect(mmX(p.x) - 2, mmZ(p.z) - 0.7, 4, 1.4); g.fillRect(mmX(p.x) - 0.7, mmZ(p.z) - 2, 1.4, 4); });
     var ms = NS.modes && NS.modes.state();
     if (ms && ms.active && !ms.finished) {
-      if (ms.mode === 'story' && (ms.act === 2 || (ms.act === 3 && !ms.hasGun))) mmDot(MKT.cage.gun[0], MKT.cage.gun[2], 3.2, '#ffd166');      // 去围笼拿枪
-      else if (ms.mode === 'story' && ms.act === 5) {
-        var tgt = ms.doorKicked ? MKT.poi.frontdoor : MKT.poi.scooter;      // 先踹门，再上电驴
+      if (ms.mode !== 'endless' && (ms.act === 2 || (ms.act === 3 && !ms.hasGun))) mmDot(MKT.cage.gun[0], MKT.cage.gun[2], 3.2, '#ffd166');      // 去围笼拿枪
+      else if (ms.mode !== 'endless' && ms.act === 5) {
+        var tgt = ms.doorKicked ? MKT.poi.scooter : MKT.poi.frontdoor;      // 先踹门，再上电驴
         mmDot(tgt[0], tgt[2], 3.2, '#2dd4bf');
       }
     }
@@ -3256,7 +3257,7 @@
     if (c.W.radio) { A.radioOn(c.cold ? 'eerie' : 'mellow'); W.radioDial.color.setHex(0xff5533); }
     G.dread = 0; G.dreadStage = 0;
     if (NS.Rocket) NS.Rocket.restore(c.rocket);           // 旧存档没有 rocket 字段时用默认值；库存、拾取、破坏与冷却一起回到快照
-    if (NS.npc) NS.npc.restore(c.npc);
+    if (NS.npc) NS.npc.restore(c.npc && JSON.parse(JSON.stringify(c.npc)));
     if (NS.market) NS.market.restore(c.market);
     if (NS.director) NS.director.restore(c.director);   // 旧存档没有导演数据：开场窗口直接判为已过，交还给 D.schedule
     if (NS.onboarding && NS.onboarding.reset) NS.onboarding.reset();
@@ -3269,7 +3270,7 @@
     });
     if (c.mode && c.mode.active && NS.modes) {
       selectedMode = c.mode.mode;
-      NS.modes.restore(c.mode);
+      NS.modes.restore(JSON.parse(JSON.stringify(c.mode)));
       if (NS.weapons) NS.weapons.restore(c.weapons);
     }
     G.cp = c; G.cpNext = (Math.floor(G.min / 60) + 1) * 60;
@@ -3306,7 +3307,8 @@
     },
     caught: caughtByNPC,
     getKeys: function () { return keys; },
-    checkpoint: takeCheckpoint,
+    checkpoint: takeCheckpoint, saveNight: saveNight, openCCTV:openCCTV, closeCCTV:closeCCTV, closePanels:closePanels,
+    difficulty: function () { return SET.diff; },
     lock: lock,
     toast: function (txt) { toast(txt); },
     playersList: function () { return NS.net && NS.net.playersListForAI ? NS.net.playersListForAI() : null; },
@@ -3351,6 +3353,7 @@
       $('hud').style.opacity = 0;
       $('start').style.display = '';
       if ($('lan-status')) $('lan-status').textContent = message;
+      updateModeMenu();
       if (document.pointerLockElement) document.exitPointerLock();
     },
     onWeaponHit: function (hit) {
@@ -3392,7 +3395,7 @@
       return null;
     }
   };
-  var selectedMode = 'story';
+  var selectedMode = 'nights';
   NS.bus.observe(function (ev, data) {
     if (NS.npc && NS.npc.onEvent) NS.npc.onEvent(ev, data);
     if (NS.voice && NS.voice.emit) NS.voice.emit(ev, data);
@@ -3426,7 +3429,7 @@
     }
     if (NS.onboarding && !G.keysFaded && NS.onboarding.state().all) { G.keysFaded = true; refreshKeys(); }
     if (!NS.net || !NS.net.isGuestMatch()) checks();
-    if (G.min >= G.cpNext) takeCheckpoint();
+    if (G.min >= G.cpNext && !NS.modes.state().night) takeCheckpoint();
     updateStoreDetails();
     updatePlayer(dt);
     updateCustomer(dt);
@@ -3504,7 +3507,8 @@
   function loop(now) {
     requestAnimationFrame(loop);
     var raw = Math.max(0, Math.min(0.25, (now - last) / 1000)); last = now;
-    var running = !CS.on && G.started && !G.paused && !G.over && !(NS.modes && NS.modes.state().finished);
+    var intermission = NS.modes && NS.modes.state().night && NS.modes.state().night.closed;
+    var running = !CS.on && G.started && !G.paused && !G.over && !intermission && !(NS.modes && NS.modes.state().finished);
     if (!running) time.tick(raw, { paused: true });
     if (CS.on) { updateCutscene(raw); if (NS.voice) NS.voice.update(raw); }
     else if (!G.started) updateMenu(raw);
@@ -3513,7 +3517,7 @@
     } else if (running) {
       // 卡帧时用多个小步补齐，避免时间变慢或跨过薄碰撞体。
       var steps = Math.max(1, Math.ceil(raw / 0.05));
-      for (var i = 0; i < steps && !G.over && !G.paused; i++) update(raw / steps);
+      for (var i = 0; i < steps && !G.over && !G.paused && !NS.modes.state().night?.closed; i++) update(raw / steps);
     }
     else if (NS.net && NS.net.inMatch()) NS.net.update(raw);
     W.updateWeather(steadyMenu && !G.started ? 0 : raw, !powerOut() && !G.lightsOff);
@@ -3552,6 +3556,8 @@
       }
       return;
     }
+    if (NS.modes.state().night && !G.paused && !G.cctvOpen && !G.phoneOpen && !G.rulesOpen &&
+        !G.hide && !NS.net.isDowned() && NS.modes.nights.input(code)) return;
     if (code === 'KeyM') { A.toggleMute(); return; }
     if (code === 'BracketLeft') { setSens(SET.sens - 0.1); return; }
     if (code === 'BracketRight') { setSens(SET.sens + 0.1); return; }
@@ -3719,6 +3725,7 @@
     unlockT = performance.now();
     dragging = false; keys = {}; lastMX = null; lastMY = null;
     if (NS.modes && NS.modes.panelOpen()) return;
+    if (NS.modes.nights.choosing()) NS.modes.nights.cancel();
     if (closePanels(false)) return;
     if (hadLock && G.started && !G.over && !CS.on) pauseGame(true);
   });
@@ -3754,6 +3761,7 @@
   Array.prototype.forEach.call(document.querySelectorAll('.mode-btn'), function (btn) {
     btn.addEventListener('click', function () {
       selectedMode = btn.getAttribute('data-mode') || 'story';
+      updateModeMenu();
       Array.prototype.forEach.call(document.querySelectorAll('.mode-btn'), function (b) {
         b.classList.toggle('on', b === btn);
       });
@@ -3766,6 +3774,11 @@
   }
   $('gobtn').addEventListener('click', function () {
     if (NS.net && NS.net.waitingForHost()) return;
+    if (selectedMode === 'nights' && !cpParam && !confirmFresh && NS.modes.nights.readSave()) {
+      confirmFresh = true;
+      $('gobtn').textContent = '再次点击，覆盖旧进度';
+      return;
+    }
     A.init(); A.resume(); A.setDread(0);
     if (NS.voice) NS.voice.preload();
     $('start').style.display = 'none';
@@ -3773,6 +3786,12 @@
     renderTasks(); drawRegIdle();
     window.focus(); lock();
     if (APP) { try { document.documentElement.requestFullscreen(); } catch (e) { } }
+    if (selectedMode === 'nights' && !cpParam) {
+      startFreshRun('nights',false);
+      NS.net.startMatch('nights');
+      saveNight();
+      return;
+    }
     if (!restoreSavedRun()) {
       cutscene(NS.opening && NS.opening.steps ? NS.opening.steps(INTRO) : INTRO, function () {
         emit('shift:start', {});
@@ -3785,10 +3804,62 @@
     }
   });
   var freshRun = snapshot();
-  function startFreshRun(modeName, guest) {
-    selectedMode = modeName === 'endless' ? 'endless' : 'story';
+  var saveWarning = false;
+  function saveNight() {
+    var s = NS.modes.state();
+    if (!s.night || s.finished || s.scooterOn || s.boss.on || s.hp <= 0 || G.over || NS.net.isGuestMatch()) return false;
+    var data = snapshot();
+    if (G.hide) { data.P.x=G.hide.fx; data.P.z=G.hide.fz; }
+    G.cp = JSON.parse(JSON.stringify(data));
+    var ok = NS.modes.nights.save(data);
+    $('shift-save').textContent = ok ? '已保存 · 可从大厅继续' : '本次存储不可用，请直接继续下一夜。';
+    if (!ok && !saveWarning) { saveWarning = true; toast('存档写入失败，本局仍可继续。'); }
+    return ok;
+  }
+  var confirmFresh = false;
+  function updateModeMenu() {
+    confirmFresh = false;
+    var nightly = selectedMode === 'nights', c = NS.modes.nights.readSave();
+    $('continue-night').hidden = !nightly || !c;
+    if (c) $('continue-night').textContent = '继续　·　第 ' + c.time.day + ' 夜　' + NS.nightBook.titles[c.time.day] + (c.mode.night.closed ? ' / 已交班' : '');
+    $('gobtn').textContent = nightly ? (c ? '重新开始七夜' : '开始第一夜') : selectedMode === 'story' ? '打卡 · 五幕快速班' : '开始无尽班次';
+    $('start-intro').textContent = nightly ? '领工牌，给顾客找零。　留好每一张小票。' :
+      selectedMode === 'story' ? '一晚五幕。做完两单，去办公室汇报。' : '抵住每一波混乱，趁休息时补给。';
+  }
+  function resumeNight(c) {
+    if (!c || NS.net.waitingForHost()) return;
+    A.init(); A.resume();
+    try {
+      applyCheckpoint(c);
+      NS.net.startMatch('nights');
+      if (!c.mode.night.closed) lock();
+      else A.bgm('off');
+    } catch (e) {
+      console.warn('读取夜班存档失败',e);
+      rocketHost.returnToLobby('存档不完整，已返回大厅。');
+    }
+  }
+  $('continue-night').onclick = function () { resumeNight(NS.modes.nights.readSave()); };
+  $('shift-lobby').onclick = restartShift;
+  $('shift-next').onclick = function () {
+    var s = NS.modes.state(), d = time.state.day;
+    if (!s.night || !s.night.closed || d >= 7 || NS.net.isGuestMatch()) return;
+    var run = s.run, wallet = NS.market.wallet(), r = NS.Rocket.state();
     applyCheckpoint(freshRun);
-    P.yaw = Math.atan2(-4, -4.1); P.pitch = -0.045;
+    time.state.day = d+1;
+    P.yaw = -0.58; P.pitch = -0.045;
+    NS.Rocket.state().rel = r.rel; NS.Rocket.state().met = r.met;
+    NS.Rocket.state().intro = r.intro;
+    NS.market.earn(wallet,'上班结余','balance:' + (d+1));
+    NS.modes.start('nights',run);
+    NS.net.startMatch('nights');
+    saveNight(); lock();
+  };
+  updateModeMenu();
+  function startFreshRun(modeName, guest) {
+    selectedMode = modeName === 'nights' ? 'nights' : (modeName === 'endless' ? 'endless' : 'story');
+    applyCheckpoint(freshRun);
+    P.yaw = selectedMode === 'nights' ? -0.58 : Math.atan2(-4, -4.1); P.pitch = -0.045;
     if (!guest && NS.modes) NS.modes.start(selectedMode);
     G.cp = snapshot();
   }
@@ -3815,10 +3886,12 @@
       return;
     }
     startFreshRun(selectedMode, false);
+    if (selectedMode === 'nights') saveNight();
     if (NS.net) NS.net.startMatch(selectedMode);
     lock();
   }
   function retryFromCheckpoint() {
+    if (NS.modes.state().night && !NS.net.isGuestMatch() && G.cp && G.cp.mode.night) { resumeNight(G.cp); return; }
     if (NS.net && NS.net.inMatch()) { replayShift(); return; }
     if (!G.cp) { restartShift(); return; }
     try {

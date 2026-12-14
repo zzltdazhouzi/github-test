@@ -116,7 +116,7 @@
 
   /* ---------- 主循环 ---------- */
   function update(dt) {
-    if (!host || !host.G.started || host.G.over) { show(null); return; }
+    if (!host || !host.G.started || host.G.over || NS.modes.state().night) { show(null); return; }
     var s = state();
     if (!s.started) {
       if (skipRequested()) { finish(true); return; }

@@ -579,6 +579,7 @@ async function verifyBrowser(origin) {
     assert.equal(scene.uniqueZoneIds, 21);
     assert.deepEqual(scene.badZones, []);
     console.log('OK  renderer, connected graph and light budget', scene.video);
+    await click('[data-mode=story]'); // 五幕快速班
     await click('#gobtn');
     await press('KeyE'); // 游戏自带的跳过开场按键
     await eventually(() => evaluate('NS.modes.isActive()'), 'story starts');
@@ -1326,6 +1327,7 @@ async function verifyEndgame(page) {
   console.log('OK  (8) the awards menu returns to a clean lobby with no leftover story state');
 
   /* ---------- (8) 检查点：死亡 → 失败演出 → 回到上一个时段 ---------- */
+  await click('[data-mode=story]');
   await click('#gobtn');
   await press('KeyE');
   await eventually(() => evaluate('NS.modes.isActive()'), 'fresh story run');

@@ -385,6 +385,23 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 .lan-btn:hover{border-color:#ffd54f;color:#ffd54f}
 .peer-chip{display:inline-block;padding:3px 8px;margin:4px 4px 0 0;border-radius:999px;background:rgba(110,224,194,.14);border:1px solid rgba(110,224,194,.35);font-size:12px;color:#b6f7e3}
 </style>
+<style>
+[hidden]{display:none!important}
+#shift-close{position:fixed;inset:0;z-index:115;display:grid;place-items:center;background:rgba(5,13,16,.81);pointer-events:auto;overflow:auto}
+#shift-close article{width:min(90vw,450px);padding:32px 30px;background:#eee9d8;color:#1c2827;font:15px/1.9 "Microsoft YaHei",sans-serif;box-shadow:0 14px 45px #0006}
+#shift-stamp{font:bold 13px/2 Consolas,"Microsoft YaHei";letter-spacing:2px;border-bottom:1px dashed #56645d}
+#shift-title{font-size:32px;margin:16px 0}
+#shift-close p{border-top:1px dashed #56645d;padding:22px 0 18px;margin-top:14px}
+#shift-close button{background:#16463e;color:#fff;border:0;cursor:pointer;font:inherit;font-weight:700;padding:10px 15px;width:100%;margin:3px 0}
+#shift-close #shift-lobby{background:transparent;color:#364841}
+#shift-terminal{position:fixed;z-index:52;left:50%;top:45%;transform:translate(-50%,-50%);width:min(85vw,530px);padding:22px 26px;background:#10201feb;border-left:5px solid #f2c168;color:#fff;font:16px/1.65 "Microsoft YaHei";text-align:left;box-shadow:0 15px 45px #0005;pointer-events:none}
+#shift-terminal small{color:#afc6bd;letter-spacing:2px}
+#shift-question{font-weight:bold;margin:12px 0}
+#shift-options div{padding:6px 10px;color:#fae4a5;border-top:1px solid #89ac9955}
+#shift-options .short{color:#c98476}
+.night-mode #clocksub{color:#f1dfbe;letter-spacing:1px}
+.night-mode:has(#shift-terminal:not([hidden])) #prompt{display:none}
+</style>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -512,6 +529,17 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 <div id="receipt"></div>
 <div id="note"></div>
 <div id="bars"></div>
+<section id="shift-terminal" hidden>
+  <small>67 SUPER　/　值班终端</small>
+  <div id="shift-question"></div><div id="shift-options"></div>
+  <small>数字键选择　·　E 取消</small>
+</section>
+<section id="shift-close" hidden>
+  <article><header id="shift-stamp"></header><h2 id="shift-title"></h2>
+  <div id="shift-balance"></div><div id="shift-kept"></div><div id="shift-result"></div>
+  <p id="shift-lore"></p><button id="shift-next" type="button"></button>
+  <button id="shift-lobby" type="button">返回大厅</button><small id="shift-save"></small></article>
+</section>
 <div id="cs-sub"></div>
 <div id="cs-skip">按 E 跳过</div>
 
@@ -522,10 +550,12 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
     <p class="intro" id="start-intro"></p>
     <div class="menu-actions">
       <div class="mode-group">
-        <button class="mode-btn on" data-mode="story" type="button">故事大乱斗（5幕）</button>
+        <button class="mode-btn on" data-mode="nights" type="button">七夜异变</button>
+        <button class="mode-btn" data-mode="story" type="button">五幕快速班</button>
         <button class="mode-btn" data-mode="endless" type="button">无尽黑市波次</button>
       </div>
-      <button class="menu-action" id="gobtn" type="button">打卡发车（开玩！）</button>
+      <button class="menu-action" id="continue-night" hidden type="button"></button>
+      <button class="menu-action" id="gobtn" type="button">开始第一夜</button>
       <label class="coach-opt"><input id="opt-skip-coach" type="checkbox">老手：跳过带班提示（局内按 P 也能随时跳过）</label>
       <div class="lan-box">
         <div><b>局域网 / Radmin VPN 联机（最多 4 人）</b> · 本机地址：<code id="lan-ip">检测中...</code> <button class="lan-btn" id="btn-lan-copy" type="button">复制地址</button></div>
@@ -656,6 +686,8 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 <script src="js/npc-data.js"></script>
 <script src="js/failshow.js"></script>
 <script src="js/market.js"></script>
+<script src="js/night-book.js"></script>
+<script src="js/nights.js"></script>
 <script src="js/modes.js"></script>
 <script src="js/net.js"></script>
 <script src="js/opening.js"></script>

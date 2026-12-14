@@ -356,7 +356,7 @@
      开场窗口内由 js/director.js 按现实对局时间接管（它负责把人带进场），这里只保留每秒一次的全局逻辑。 */
   function runSchedule() {
     var D = data(), G = host.G; if (!D.schedule) return;
-    if (!(NS.director && NS.director.active())) {
+    if (!NS.modes.state().night && !(NS.director && NS.director.active())) {
       for (var i = 0; i < D.schedule.length; i++) {
         var s = D.schedule[i], has = !!byId[s.id];
         if (!has && G.min >= s.from && G.min < s.to) {
