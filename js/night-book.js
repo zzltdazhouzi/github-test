@@ -45,6 +45,14 @@
       '　｜　实收 ¥' + paid + '，找多少？', answers.map(function (n) { return '找 ¥' + n; }),
       answers.indexOf(due), '重数一遍。实收减去两件商品的价款。', { pay: 2, sale: true });
   }
+  function weigh(id,title,grams,start,note) {
+    return job(id,'freshScale',title,0,{panel:'scale',grams:grams,start:start,question:'去皮后再打印。',
+      retry:'电子秤响了两声。先加减 100 克，最后用 25 克微调。',note:note,pay:1});
+  }
+  function price(id){
+    var p=M.shelves.find(function(s){return s.id===id;});
+    return p.price*3+1;
+  }
   var circuits = { freezerA: '冷链', register: '收银', paMic: '广播' };
   function schedule(day, run, night) {
     var seed = run.seed + day * 97;
@@ -54,6 +62,11 @@
     var missing = shuffle(['gr_rice', 'dr_milk', 'sn_chips'], seed)[0];
     var aisle = M.stations[missing].name;
     var f = run.flags;
+    var grams=575+Math.abs(seed%11)*25;
+    var off=36+Math.abs((seed>>2)%20),stamp=11+Math.abs(seed%13);
+    var ticketCode=11+Math.abs(seed%79),fork=shuffle(['A','B','C'],seed)[0];
+    var labels=['A','B','C'].map(function(k){return '封签 '+k;});
+    var priceA=price(order[0]),priceB=price(order[1]);
     var tasks;
     switch (day) {
     case 1:
@@ -61,12 +74,17 @@
         job('card','serviceDesk','领工牌和钥匙串',0,{ note:'值班员｜把后仓的苹果送到生鲜岛。搬货时走慢点，过道窄。' }),
         pack('box','stock','抱起苹果箱','苹果箱'),
         job('fill','fr_apple','放下货箱，补齐苹果',2.2,{ drop:'苹果箱', restock:'fresh', pay:2 }),
+        weigh('apples','称苹果打价签',grams,500,'一斤是 500 克。称重小票放在苹果袋口。'),
         job('mop','freshSpill','擦干生鲜区地面',3.8,{ clean:'freshSpill',pay:1 }),
-        job('ticket','register','取一号顾客的代购单',0,{ note:'顾客｜我看着孩子，帮我拿两样东西好吗？' }),
+        job('ticket','register','取一号顾客的代购单',0,{ note:'顾客｜还得去接孩子，能帮忙拿两样东西吗？' }),
         [shelf('basketA',order[0],'装袋 · '),shelf('basketB',order[1],'装袋 · ')],
-        sale('change',[[M.stations[order[0]].name,7],[M.stations[order[1]].name,4]],20,seed),
+        sale('change',[[M.stations[order[0]].name,priceA],[M.stations[order[1]].name,priceB]],priceA+priceB>=19?30:20,seed),
         job('tidy','cart','把散落的购物车归位',1.6,{unlock:'cart',note:'以后可以用这辆车转运。轮子有点松，跑起来隔壁都能听见。'}),
         job('delivery','palletA','核对卸货封签',1.8,{note:'送货员｜白班的封签是蓝的，红色那联归夜班。'}),
+        pack('chilled','handTruck','接下常温车上的冷藏箱','待检冷藏箱'),
+        job('tempCheck','freezerA','读出冷柜温度',1.4,{note:'冷冻柜 −18°C　冷藏箱上写着 2–6°C。送错了会冻坏。'}),
+        puzzle('temp','dr_milk','处理冷藏箱','去向确认 · 保存温度 2–6°C',['冷冻柜 −18°C','冷藏柜 4°C','常温货架 22°C'],1,'再看一眼箱子上的温度。',{drop:'待检冷藏箱',pay:1}),
+        job('docket','serviceDesk','盖冷藏验收章',1.4,{note:'送货员陈师傅｜餐厅还有一盘试吃，收完赶紧洗。'}),
         pack('return','dining','收走过期的试吃盘','试吃盘'),
         job('returnBin','wcSink','清洗试吃盘',2.8,{drop:'试吃盘',pay:1}),
         choose('receipt','bossDesk','核对本班小票','老板说多印了一张。第二张小票怎么办？',[
@@ -78,13 +96,18 @@
       tasks = [
         job('duplicate','register','封存重号订单',1,{note:'收银记录里有两张 067。监控能查到另一台机器。'}),
         job('tape','cctvDesk','调取监控 · 查收银区',0,{camera:2,clue:'同一秒，顾客在两处扫码。看饮料区音箱。'}),
+        job('doorTape','cctvDesk','比对监控 · 查入口',0,{camera:1,clue:'00:17:08　林姐刚进门。收银台里的林姐是谁？'}),
+        job('scanIn','directory','查入口感应记录',1.85,{note:'00:17:08　只进了一个人。柱子上的物品标签被撕了一半。'}),
         choose('meet','rocket','找音箱旁的浣熊','它叼着一枚标签。愿意拿一包辣条换它吗？',[
           {text:'换标签 · 1 包',cost:1,link:['rocket',2],flag:'trusted',note:'标签背面有退货章。它愿意带路了。'},
           {text:'自己比价',link:['rocket',-1],note:'它把标签压在音箱下面。'}]),
-        job('shelfA','dr_milk','抄下牛奶批号',1.35,{note:'冷藏奶 · 067 / 04。保质期只剩一天。'}),
-        job('shelfB','fz_ice','查看冰柜夹缝',1.2,{note:'冰棍 · 067 / 04。同一条码，却是两件货。'}),
+        job('shelfA','dr_milk','抄下牛奶批号',1.35,{torch:true,note:'冷藏奶 · 067 / '+ticketCode+'。保质期只剩一天。'}),
+        job('shelfB','fz_ice','查看冰柜夹缝',1.2,{torch:true,note:'冰棍 · 067 / '+ticketCode+'。同一条码，却是两件货。'}),
+        job('code','register','补全重复条码',0,{panel:'safe',pin:6700+ticketCode,question:'输入两张标签共同的后四位。斜线不算。',retry:'Q 查看两段货号。从末尾往前数四位。'}),
+        job('testSlip','bossPhone','接听异常复核电话',0,{note:'电话那头一直在报货名。取两份对应样品，核对重量。'}),
         [shelf('sampleA',order[0],'按订单取样 · '),shelf('sampleB',order[2],'按订单取样 · ')],
-        job('weigh','freshScale','称量两件样品',2.5,{note:'电子秤的底纸上多了一行「员工代付」。'}),
+        weigh('weigh','按订单校准样品重量',grams+250,1200,'电子秤的底纸上多了一行「员工代付」。'),
+        job('counterfeit','dining','核对外卖取餐号码',1.3,{note:'餐单 067。付款方式也是员工代付。'}),
         job('ledger','serviceDesk','查会员退货记录',1.6,{note:'会员卡被冻结，退款直接扣在当班人头上。'}),
         choose('refund','register','处理重复付款','后一单正在扣夜班员工的钱。',[
           {text:'退回多扣的钱',proof:'重号订单',link:['guard',1],flag:'refund',pay:1},
@@ -100,8 +123,13 @@
         puzzle('short','register','填写缺货单','比对盘点结果。运单上哪一箱没有入库？',
           ['大米','牛奶','薯片'],['gr_rice','dr_milk','sn_chips'].indexOf(missing),'再看一遍手机里的盘点记录。',{pay:2}),
         job('evidence','cctvDesk','调取监控 · 查卸货区',0,{camera:8,clue:'封签没拆，整箱'+aisle+'被送到了餐厅。'}),
+        [job('sealA','un_box','看卸货箱上的封签',1.6,{torch:true,note:'原件 · 盖红印的是封签 '+fork+'。'}),
+          job('sealB','wh_box','核对后仓箱号',1.2,{note:'仓库联压着两张蓝签，少了一张红签。'})],
+        puzzle('stamp','paMic','广播找货','Q 查手机记录。哪张封签盖了红印？',labels,['A','B','C'].indexOf(fork),'去手机翻一下卸货记录。',{note:'餐厅退回来一箱没有打开的货。'}),
         pack('recover','dining','搬回失踪的'+aisle,'争议货箱'),
         job('replace',missing,'把'+aisle+'重新上架',2.4,{drop:'争议货箱',restoreItem:missing,pay:2}),
+        job('clockCard','lockerA','拿到扣薪打卡联',1.45,{note:'签收人写着“餐厅”。实际卸货人被涂黑了。'}),
+        job('friend','van','和卸货工核对签名',1.4,{note:'大禹治水鸭｜我没去过餐厅！'}),
         choose('payroll','bossDesk','处理扣款单','老板把整箱货损都算在了卸货工头上。',[
           {text:'公开运单',proof:'运单',link:['duck',3],link2:['clown',-2],flag:'union'},
           {text:'替他垫付 · 2 包',cost:2,link:['duck',2],link2:['guard',2],flag:'settled'},
@@ -112,15 +140,18 @@
     case 4:
       tasks = [
         job('trip','breaker2','检查跳闸记录',2,{note:'应急照明还亮着。先找手动复位卡。T 打开手电，F 可以藏身。'}),
+        job('lamp','exit','照亮门厅应急示意图',1.5,{torch:true,note:'柜号 67｜复位卡放在更衣室。每路开关会改变相邻灯的状态。'}),
         job('key','lockerA','取下应急复位卡',1.6,{note:'卡背面写着 '+seq+'。'}),
         choose('plan','fire','分配应急电池','这块电池只能接一处。',[
           {text:'点亮员工通道',flag:'hallPower',link:['guard',1]},
           {text:'保住冷链',flag:'coldPower',link:['ironman',1],pay:2}]),
         job('meter','palletA','找到备用模块',1.6,{cargo:'备用模块'}),
         job('fit','breaker2','装入备用模块',2.2,{drop:'备用模块',note:'分路恢复顺序：'+seq}),
+        job('testRelay','bossPA','试通三路指示灯',0,{panel:'relay',start:[1,2,4,5][Math.abs(seed)%4],retry:'线路保护。按键可以重复切换，目标是三灯全亮。'}),
         sectors.map(function (s) { return job('line_'+s,s,'复位 · '+circuits[s],2.6,{circuit:sectors.indexOf(s)+1,sequence:seq}); }),
         job('inspect','cctvDesk','调取监控 · 查员工通道',0,{camera:7,clue:'王警卫把巡查卡藏在了洗手台后。'}),
         job('badge','wcSink','取出浸湿的巡查卡',1.8,{unlock:'badge',proof:'旧巡查卡'}),
+        job('surge','serviceDesk','关闭前台故障蜂鸣器',1.85,{note:'有人在这里改过工时记录。电工说总闸可以合上了。'}),
         job('restore','breaker2','恢复总电源',3.1,{pay:3,flag:'repaired'}),
         close()
       ];break;
@@ -128,14 +159,20 @@
       tasks = [
         job('rotation','bossRoster','抄录巡查表',1.8,{note:'注意王警卫的视线。走廊有空车，可以制造动静。'}),
         job('archive','cctvDesk','调取监控 · 查入口',0,{camera:1,clue:'签字那一刻你还没进店。得找原始工时卡。'}),
+        job('dario','cctvDesk','追查工牌 · 员工通道',0,{camera:7,clue:'通道录像有一名未登记者。旧档案标签写着「达里奥」。'}),
+        job('quiet','bossPhone','蹲下关灯，偷听办公室电话',2.4,{stealth:true,note:'听筒漏音｜财务柜密码用下班和签收的分钟数。先后仓，后收银。'}),
         choose('badgeChoice','lockerA','处理旧巡查卡','把证件交给警卫，或者留下来进办公室？',[
           {text:'归还给王警卫',link:['guard',3],flag:'cleared',note:'警卫替你挡住了这一轮巡查。'},
           {text:'借卡调档',link:['guard',-2],flag:'borrowed',proof:'刷卡记录',note:'抄录加快，警卫发现证件不见了。'}]),
-        [job('stubs','stock','找出仓库打卡联',1.8,{note:'后仓记录 · 23:48 下班。'}),
-          job('receipts','register','查夜班签收时间',1.8,{note:'签收记录 · 00:17，签名是复印的。'})],
+        [job('stubs','stock','找出仓库打卡联',1.8,{note:'后仓记录 · 23:'+off+' 下班。'}),
+          job('receipts','register','查夜班签收时间',1.8,{note:'签收记录 · 00:'+stamp+'，签名是复印的。'})],
         job('tapeB','paMic','录下重复播放的点名声',2.2,{note:'广播里念到的最后一个名字是你。'}),
+        job('copy','stock','蹲下关灯，取出工时底纸',1.65,{stealth:true,cargo:'工时底纸'}),
+        job('unlock','bossSafe','解开四位工号锁',0,{panel:'safe',pin:off*100+stamp,drop:'工时底纸',question:'先下班，再签收，分别取两位分钟。',retry:'查看 Q 里的两份时间。下班的两位分钟排在签收前。'}),
         job('safe','bossSafe','复制工时底账',f.borrowed ? 1.5 : 4,{proof:'底账'}),
         job('verify','dining','比对值班餐订单',1.4,{note:'订单签名也一模一样，连墨点都没变。'}),
+        job('checkName','dining','核对餐厅打卡人',0,{note:'餐牌背面有半张工号，收银区能读出另一半。'}),
+        job('backup','register','用收银机打印副本',1.75,{note:'打印人是你，时间却是明晚。'}),
         choose('release','serviceDesk','决定底账去向','账号只能发送一份副本。',[
           {text:'发给夜班群',link:['duck',2],flag:'shared',proof:'群回执'},
           {text:'交给维修员',link:['ironman',3],flag:'engineer',unlock:'bypass'},
@@ -145,11 +182,15 @@
     case 6:
       tasks = [
         job('brief','paMic','接听闭店通知',0,{note:'三批物资要送去门厅。搭车省脚程，空手走路更安静。'}),
+        job('routeMap','directory','翻出撤场路线图',1.45,{note:'维修箱固定在购物车，冷链箱接门厅冷源，干粮送服务台。'}),
+        job('powerBox','breaker2','检查门厅电源负载',1.7,{note:'门厅最多接一台设备。取出冷链箱之后要留心箱体温度。'}),
         choose('prep','cart','选择转运办法','购物车可以装两箱，经过货架会发出噪声。',[
           {text:'用车 · 每趟两箱',flag:'trolley'},
           {text:'徒手 · 安静搬运',flag:'quietCarry',link:['guard',1]}]),
         [pack('supplyCold','fz_dump','提取冷链箱','冷链箱'),pack('supplyTool','handTruck','取出维修箱','维修箱'),pack('supplyFood','stock','搬出干粮箱','干粮箱')],
         [job('sealCold','exit','接入门厅冷源',1.8,{drop:'冷链箱',flag:'coldReady'}), job('sealTool','cart','固定维修箱',2.1,{drop:'维修箱',flag:'toolsReady'}), job('sealFood','serviceDesk','分发干粮',1.6,{drop:'干粮箱',pay:3})],
+        job('routeCheck','rollup','查看货运出口',2.1,{note:'卷帘门焊死了。唯一能出去的地方还是正门。'}),
+        job('address','cctvDesk','调取监控 · 查入口',0,{camera:1,clue:'车头朝南。玻璃门外的蓝车还能用。'}),
         choose('cache','rocket','分配最后一笔班费','留给明晚的物资，现场领取。',[
           {text:'加厚围裙 · 4 包',cost:4,unlock:'apron'},
           {text:'备用应急灯 · 3 包',cost:3,unlock:'lamp'},
@@ -163,6 +204,9 @@
         job('roll','serviceDesk','拆开最后一份交接单',0,{note:'钥匙在老板身上。先把门厅接上备用电源。'}),
         job('emergency','exit','启动应急灯',2.2,{flag:'exitReady'}),
         job('kit','cart','拆开昨天的维修箱',1.6,{note:'维修箱里还有一张备份许可。'}),
+        job('counter','cctvDesk','检查危险区 · 查收银区',0,{camera:2,clue:'一号通道被封。桌下能躲，餐厅里有一只不该出现的碗。'}),
+        job('learn','dining','查餐厅免单条款',1.7,{note:'餐盘上写着：掀翻那只碗，老板才会撤掉护罩。'}),
+        job('lastLocker','lockerA','取回六天的凭证',1.8,{note:'把凭证装好。先找人接应，再去找老板。'}),
         choose('callHelp','paMic','从值班台呼叫支援','只有一次插播的机会。',[
           {text:'请警卫维持秩序',flag:'guardCall'},
           {text:'请维修员照亮餐厅',flag:'techCall'},

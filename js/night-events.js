@@ -54,7 +54,7 @@
   function cast(x,n,d) {
     var age=now()-n.started;
     if(d<=2){
-      arrival(x,'neighbor',d===1?M.spots.doorIn:M.spots.queue[0]);
+      arrival(x,'neighbor',d===1?at('fr_veg'):M.spots.queue[0]);
       if(d===1&&age>=19)arrival(x,'courier',at('rollup'));
       if(d===2&&n.done.tape)arrival(x,'courier',M.spots.doorIn);
     }

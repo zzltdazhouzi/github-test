@@ -399,6 +399,9 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 #shift-question{font-weight:bold;margin:12px 0}
 #shift-options div{padding:6px 10px;color:#fae4a5;border-top:1px solid #89ac9955}
 #shift-options .short{color:#c98476}
+#shift-screen{display:flex;justify-content:space-around;padding:16px;margin:16px 0;background:#172c26;box-shadow:inset 0 1px 8px #0007;border:1px solid #407765;color:#b8ffb6;font:bold 34px Consolas,monospace;font-variant-numeric:tabular-nums}
+#shift-screen span{white-space:pre;text-align:center;font:18px/1.9 'Microsoft YaHei'}#shift-screen .off{color:#9c9e99}#shift-screen .on{color:#a1f09c;text-shadow:0 0 9px #69e98499}
+#shift-tape{position:absolute;bottom:12vh;left:50%;transform:translateX(-50%);padding:12px 21px;color:#c4efcf;background:#091512e8;border-left:4px solid #edac62;min-width:min(72vw,410px);max-width:92vw;font:16px/1.7 'Microsoft YaHei';white-space:pre-line}
 .night-mode #clocksub{color:#f1dfbe;letter-spacing:1px}
 .night-mode:has(#shift-terminal:not([hidden])) #prompt{display:none}
 </style>
@@ -497,18 +500,19 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 </div>
 
 <div id="cctvlabels" class="layer" data-channel="0" data-page="0">
-  <div class="cl" data-feed="1">CAM 01 收银台</div>
-  <div class="cl" data-feed="2">CAM 02 货架区</div>
-  <div class="cl" data-feed="3">CAM 03 大门</div>
-  <div class="cl" data-feed="4">CAM 04 仓库</div>
-  <div class="cl" data-feed="5">CAM 05 生鲜区</div>
-  <div class="cl" data-feed="6">CAM 06 冷冻区</div>
-  <div class="cl" data-feed="7">CAM 07 后区通道</div>
+  <div class="cl" data-feed="1">CAM 01 入口</div>
+  <div class="cl" data-feed="2">CAM 02 收银区</div>
+  <div class="cl" data-feed="3">CAM 03 粮油区</div>
+  <div class="cl" data-feed="4">CAM 04 中央促销</div>
+  <div class="cl" data-feed="5">CAM 05 休闲食品</div>
+  <div class="cl" data-feed="6">CAM 06 生鲜区</div>
+  <div class="cl" data-feed="7">CAM 07 员工通道</div>
   <div class="cl" data-feed="8">CAM 08 卸货区</div>
+  <div id="shift-tape" hidden></div>
   <div class="rec"><span class="rec-dot">● REC</span><span id="cctv-time">00:00</span></div>
   <div class="exit">
-    <span class="quad-controls">1–4 放大单路 · 5–8 新翼 · R 翻页</span>
-    <span class="single-controls">1–4 切换 · 5–8 新翼 · 0 四分屏 · A / D 转动镜头</span>
+    <span class="quad-controls">1–8 选择机位 · R 翻页</span>
+    <span class="single-controls">1–8 切换 · 0 四分屏 · A / D 转动镜头</span>
     <span>E / Esc 关闭</span>
   </div>
 </div>
@@ -532,7 +536,7 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 <section id="shift-terminal" hidden>
   <small>67 SUPER　/　值班终端</small>
   <div id="shift-question"></div><div id="shift-options"></div>
-  <small>数字键选择　·　E 取消</small>
+  <small id="shift-keys">数字键选择　·　E 取消</small>
 </section>
 <section id="shift-close" hidden>
   <article><header id="shift-stamp"></header><h2 id="shift-title"></h2>
@@ -688,6 +692,7 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 <script src="js/failshow.js"></script>
 <script src="js/market.js"></script>
 <script src="js/night-book.js"></script>
+<script src="js/night-terminals.js"></script>
 <script src="js/nights.js"></script>
 <script src="js/modes.js"></script>
 <script src="js/net.js"></script>

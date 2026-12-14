@@ -19,7 +19,10 @@ export async function browser(run){
   const done=new Promise(r=>p.once('exit',r)),sockets=[];
   try {
     const f=path.join(dir,'DevToolsActivePort');
-    const dev='http://127.0.0.1:'+await until(()=>existsSync(f)&&readFileSync(f,'utf8').split('\n')[0].trim(),'browser port');
+    const dev='http://127.0.0.1:'+await until(()=>{
+      try {const [port,path]=readFileSync(f,'utf8').trim().split(/\r?\n/);return path&&/^\d+$/.test(port)&&port;}
+      catch(e){if(!['ENOENT','EBUSY','EACCES'].includes(e.code))throw e;}
+    },'browser port');
     async function page(origin=process.env.NS_VERIFY_ORIGIN||'http://127.0.0.1:8168/'){
       const target=await fetch(dev+'/json/new?about:blank',{method:'PUT'}).then(r=>r.json());
       const ws=new WebSocket(target.webSocketDebuggerUrl);

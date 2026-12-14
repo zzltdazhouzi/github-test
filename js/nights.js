@@ -18,6 +18,12 @@
       var jobs = book.schedule(d, s.run, n);
       if (!Number.isInteger(n.page) || n.page < 0 || n.page > jobs.length ||
           (n.page === jobs.length && !n.closed && s.act === 1)) return null;
+      // 班表补了新工单或调整了先后时，用稳定的工单 id 重建操作页。
+      if(!n.closed&&s.act===1){
+        var page=jobs.findIndex(function(batch){return batch.some(function(t){return !n.done[t.id];});});
+        if(page<0)return null;
+        n.page=page;
+      }
       return c;
     } catch (e) { return null; }
   }
@@ -37,6 +43,7 @@
       started: NS.time.state.realSec, changed: NS.time.state.realSec, flags: {}, actionLog: [] };
   }
   NS.attachNightMode = function (st, host, hooks) {
+    var tape=null, terminal=NS.terminals.create($,host.A);
     var prompt = null, interactions = [], steps = [], lastKey = '', lastText = '', selected = 0;
     var now = function () { return NS.time.state.realSec; };
     var day = function () { return NS.time.state.day; };
@@ -144,7 +151,11 @@
     function open(t) {
       if (!reachable(host.P,t.at)) return;
       if (t.camera) { host.openCCTV(); return; }
+      var why=conditions(t,host.P);
+      if(why){host.toast(why);return;}
+      if(t.panel){prompt=t;terminal.open(t);$('shift-terminal').hidden=false;return;}
       if (!t.options) { submit(t); return; }
+      $('shift-keys').textContent='数字键选择　·　E 取消';
       prompt = t;
       $('shift-question').textContent = t.question;
       $('shift-options').replaceChildren();
@@ -162,9 +173,9 @@
         pos:new host.THREE.Vector3().fromArray(s.point), key:'E', prio:t.optional?4:10, range:3.45, rangeMul:1, angle:1.1,
         enabled:function () { return live() && !prompt && (!t.expires||t.expires>now()); },
         near:function () { return reachable(host.P,t.at); },
-        label:function () { return '<b>E</b> ' + (t.hold ? '按住 · ' : '') + t.label; },
+        label:function () { return conditions(t,host.P) || '<b>E</b> ' + (t.hold ? '按住 · ' : '') + t.label; },
         act:function () { open(t); },
-        hold:function () { return t.hold; },
+        hold:function () { return conditions(t,host.P)?0:t.hold; },
         tick:function () { if (guest() && NS.net.beginNightHold) NS.net.beginNightHold(t.id,st.night.seq); },
         done:function () { submit(t); }
       };
@@ -271,6 +282,8 @@
       var n = st.night, t = choices().concat(extras()).find(function (v) { return v.id === id; });
       if (!t || !reachable(actor,t.at) || (t.camera && channel !== t.camera)) return false;
       if (t.drop && !n.cargo.includes(t.drop)) return false;
+      var reason=conditions(t,actor);if(reason)return reject(actor,reason);
+      if(t.panel&&!NS.terminals.check(t,answer))t=Object.assign({},t,{wrong:t.retry||'读数不对，请再核一次。'});
       if (t.options) {
         if (!Number.isInteger(answer) || !t.options[answer]) return false;
         t = Object.assign({},t,t.options[answer]);
@@ -296,14 +309,63 @@
       if (guest()) { NS.net.requestNight(t.id,st.night.seq,answer,channel);return true; }
       return perform(host.P,t.id,st.night.seq,answer,channel);
     }
-    function watch(channel) {
-      var t = choices().find(function (x) { return x.camera; });
-      if (!t || !reachable(host.P,t.at)) return;
-      if (channel === t.camera) submit(t,undefined,channel);
+    function recording() {
+      return choices().find(function(x){return !!x.camera;});
     }
+    function watch(channel) {
+      tape=null;
+      if(!live())return;
+      var t=recording();
+      if(!t||!channel||channel!==t.camera||!reachable(host.P,t.at))return;
+      tape={job:t,start:now(),channel:channel};
+      if(guest())NS.net.beginNightHold(t.id,st.night.seq,channel);
+    }
+    function capture() {
+      if(!tape||host.G.cctvChannel!==tape.channel||now()-tape.start<1.4) {host.A.click();return false;}
+      var rec=tape;tape=null;
+      return submit(rec.job,undefined,rec.channel);
+    }
+    function tapeUI() {
+      var el=$('shift-tape'),g=host.G;
+      el.hidden=!g.cctvOpen;
+      if(!g.cctvOpen){tape=null;return;}
+      var t=recording(),c=g.cctvChannel;
+      if(!t){
+        var note=st.night.notes.slice().reverse().find(function(v){return v.from==='监控回放';});
+        el.textContent=note?'已留证　'+note.text+'\nE 离开监控':'实时监控　选择 1–8 查看单路';return;
+      }
+      var first='工单 '+t.label+'　　'+(c?'CAM 0'+c:'按 1–8 放大对应画面');
+      if(!tape||tape.job.id!==t.id){
+        el.textContent=first+(c?'\n没有匹配记录。留意左上角的机位名称。':'');return;
+      }
+      var elapsed=now()-tape.start;
+      var text=elapsed>=1.4?t.clue+'　　空格 留证':'回放同步　'+Math.floor(100*elapsed/1.4)+' %';
+      if(el.textContent!==first+'\n'+text)el.textContent=first+'\n'+text;
+    }
+    function replayFigure(channel) {
+      if(!live()||!host.G.cctvOpen)return null;
+      var t=recording();
+      if(!t||channel!==t.camera)return null;
+      if(t.id==='archive'||t.id==='dario')return {id:'dario',p:t.id==='archive'?M.spots.doorIn:M.stations.breaker2.stand};
+      if(t.id==='tape'||t.id==='doorTape')return {id:'neighbor',p:t.id==='doorTape'?M.spots.doorIn:M.spots.queue[2]};
+      return null;
+    }
+    function conditions(t,actor) {
+      var crouch=actor===host.P?host.G.crouch:actor.crouch;
+      var lamp=actor===host.P?host.G.flashOn:actor.flashOn;
+      if(t.stealth&&(!crouch||lamp))return '关掉手电，蹲下才能避开值班窗。';
+      if(t.torch&&!lamp)return '按 T 打开手电，照亮标签。';
+      return '';
+    }
+
     function input(code) {
       if (!live()) return false;
       if (prompt) {
+        if(prompt.panel){
+          if(code==='KeyE'||code==='Escape')clearDialog();
+          else terminal.input(code,function(value){submit(prompt,value);});
+          return true;
+        }
         if (/^(Digit|Numpad)[1-4]$/.test(code)) {
           var index = +code.slice(-1)-1;
           if (prompt.options[index]) submit(prompt,index);
@@ -318,17 +380,19 @@
     }
     function tick() {
       if (!active()) return;
+      tapeUI();
       if (prompt && !reachable(host.P,prompt.at)) clearDialog();
       refresh(false);
     }
     function reset() {
+      tape=null; $('shift-tape').hidden=true;
       clearInts(); steps=[]; lastKey=''; selected=0;
       $('shift-close').hidden = true;
       document.body.classList.remove('night-mode');
       $('clocksub').textContent = '67超市 · 夜班暴走';
     }
     return { active:active, begin:begin, tick:tick, reset:reset, focus:focus, choices:choices, extras:extras, perform:perform, near:reachable,
-      input:input, watch:watch, link:link, note:note, refresh:refresh, cancel:clearDialog, choosing:function () { return !!prompt; },
+      input:input, watch:watch, capture:capture, replayFigure:replayFigure, conditions:conditions, link:link, note:note, refresh:refresh, cancel:clearDialog, choosing:function () { return !!prompt; },
       title:function () { return book.titles[day()]; }, stepCount:function () { return steps.length; },
       save:save, readSave:function () { return readSave() || readSave(true); } };
   };

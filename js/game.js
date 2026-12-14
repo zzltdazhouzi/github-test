@@ -1333,11 +1333,18 @@
     }
   }
   // 只在监控里出现的人
-  var cctvFig = makeShadowHuman(2.12);
+  var replayModels={};
+  function replayModel(info) {
+    if(!info)return null;
+    var a=replayModels[info.id];
+    if(!a){ a=replayModels[info.id]=NS.npcModels[info.id]();scene.add(a.group); }
+    a.group.visible=true;a.group.position.set(info.p[0],0,info.p[1]);a.group.rotation.y=-1.75;
+    a.animate(1/60,{pose:'idle',speed:0,talk:0,hit:0});return a.group;
+  }
   var cctvPlayer = NS.makeHuman({ height: 1.72, coat: 0x486675, pants: 0x272d33, apron: 0x236a87 });
-  cctvFig.group.name = 'cctv-shadow'; cctvPlayer.group.name = 'cctv-player';
-  cctvFig.group.visible = cctvPlayer.group.visible = false;
-  scene.add(cctvFig.group, cctvPlayer.group);
+  cctvPlayer.group.name = 'cctv-player';
+  cctvPlayer.group.visible = false;
+  scene.add(cctvPlayer.group);
 
   /* ---------- 货架和门框边的偷窥者 ---------- */
   var WANDER_SPOTS = [[3, -3.4], [3, 1.0], [0, -3.6], [0, 0.9], [6.2, -3.5], [6.2, 1.5],
@@ -1789,7 +1796,7 @@
   function selectCCTV(channel) {
     channel = Math.max(0, Math.min(W.cams.length, channel | 0));
     G.cctvChannel = channel;
-    if (channel && NS.modes.state().night) NS.modes.nights.watch(channel);
+    if (NS.modes.state().night) NS.modes.nights.watch(channel);
     if (channel) G.cctvPage = Math.floor((channel - 1) / 4);
     $('cctvlabels').dataset.channel = channel;
     $('cctvlabels').dataset.page = G.cctvPage || 0;
@@ -3187,7 +3194,7 @@
       var mci = MANN_COLS.indexOf(G.fifth.col); if (mci >= 0) MANN_COLS.splice(mci, 1);
       var mi = MANN.indexOf(G.fifth); if (mi >= 0) MANN.splice(mi, 1);
     }
-    cctvFig.group.visible = false;
+    Object.keys(replayModels).forEach(function(k){replayModels[k].group.visible=false;});
     if (G.waterNode) G.waterNode.stop();
     eyeObjs.forEach(function (e) { e.g.visible = false; });
     Object.keys(G).forEach(function (key) {
@@ -3482,11 +3489,12 @@
         if (c.aspect !== vw / vh) { c.aspect = vw / vh; c.updateProjectionMatrix(); }
         renderer.setViewport(x, y, vw, vh); renderer.setScissor(x, y, vw, vh);
         cctvPlayer.group.visible = i === 0;
-        cctvFig.group.visible = false;
+        var replay=NS.modes.state().night && replayModel(NS.modes.nights.replayFigure(i+1));
         W.lighting.prepare(c, now);
         renderer.render(scene, c);
+        if(replay)replay.visible=false;
       }
-      cctvPlayer.group.visible = cctvFig.group.visible = false;
+      cctvPlayer.group.visible = false;
       for (j = 0; j < heads.length; j++) heads[j].g.visible = true;
       renderer.autoClear = true;
     } else {
@@ -3580,11 +3588,11 @@
     if (G.noteOpen) { if (code === 'KeyE' || code === 'KeyF' || code === 'Space') { closeNote(); A.paper(); } return; }
     if (G.cctvOpen) {
       if (code === 'KeyE') closeCCTV();
+      else if(code==='Space'&&NS.modes.state().night) NS.modes.nights.capture();
       else if (/^(Digit|Numpad)[0-9]$/.test(code)) {
         var ck = Number(code.slice(-1));
         if (ck === 0) selectCCTV(0);                         // 0：四分屏
-        else if (ck <= 4) selectCCTV((G.cctvPage || 0) * 4 + ck);   // 1–4：当前页的单路
-        else selectCCTV(ck);                                 // 5–8：直接跳到新翼机位
+        else if(ck<=W.cams.length) selectCCTV(ck);
       }
       else if (code === 'KeyR' && !G.cctvChannel) {          // 四分屏下按 R 翻页
         G.cctvPage = ((G.cctvPage || 0) + 1) % Math.ceil(W.cams.length / 4); selectCCTV(0); A.click();
