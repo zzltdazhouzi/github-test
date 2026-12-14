@@ -216,5 +216,31 @@
     }
     return tasks.map(function (t) { return Array.isArray(t) ? t : [t]; });
   }
-  NS.nightBook = { titles: titles, briefs: briefs, endings: endings, schedule: schedule, circuits: circuits };
+  // 留下过凭证还不够，最后一晚要有人能拿到它。
+  function ending(r) {
+    var f=r.flags, l=r.links;
+    var first=r.proof.includes('副联'), returned=r.proof.includes('重号订单');
+    if (f.silence) return {
+      id:'promoted', title:'代班店长',
+      text:'你收到一笔结清款。备注写着“全勤”。群里没人说话，只有你的头像换成了老板的笑脸。'
+    };
+    if (first && returned && f.union && f.shared && l.guard>=2) return {
+      id:'daylight', title:'早班来接人了',
+      text:'小票上的双份扣款，正好抵上那箱被扣的工钱。警卫开了员工通道。早班的人进来时，第一次看清了夜班所有人的脸。'
+    };
+    if (f.engineer && r.unlock.dario) return {
+      id:'restore', title:'最后一条备份',
+      text:'维修员接通了旧机器。监控里那个人终于转过身，胸牌上写着“达里奥”。录音只有一句话，“我也下班了。”'
+    };
+    if (f.shared && l.duck>0) return {
+      id:'paid', title:'一人一张工资条',
+      text:'群里的第一条回复是张签收照。接下来是第二张、第三张。最后一张来自你自己，签名时间是明天。'
+    };
+    return {
+      id:'again', title:'还有一份交接单',
+      text:'你骑出了停车场。手机里多了一份班表，第一格空着，第二格是你的名字。收银机还在响。'
+    };
+  }
+
+  NS.nightBook = { ending: ending, titles: titles, briefs: briefs, endings: endings, schedule: schedule, circuits: circuits };
 })();

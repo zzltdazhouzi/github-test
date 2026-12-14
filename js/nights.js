@@ -244,6 +244,26 @@
       NS.audio.bgm('off');
       host.emit('night:closed',{day:day()});
     }
+    function completed() {
+      try {
+        var v=JSON.parse(localStorage.getItem(key+'.album'));
+        if(v&&Array.isArray(v.found)&&Number.isFinite(v.seconds))return v;
+      }catch(e){}
+      return {found:[],seconds:0};
+    }
+    function complete() {
+      if(!active()||day()!==7||guest()||!st.hasKey||st.act!==5||st.run.ending)return;
+      var r=st.run,n=st.night;
+      r.ending=book.ending(r);
+      r.history.push({seconds:Math.round(now()-n.started),choice:n.decision||'',earned:n.earnings,mistakes:n.mistakes});
+      var album=completed();
+      if(!album.found.includes(r.ending.id))album.found.push(r.ending.id);
+      album.seconds=r.history.reduce(function(s,h){return s+h.seconds;},0);
+      album.last=r.ending.title;
+      album.seed=r.seed;
+      try {localStorage.setItem(key+'.album',JSON.stringify(album));}catch(e){host.toast('结局收集未能写入本机');}
+      host.emit('night:finish',{ending:r.ending.id,seconds:album.seconds});
+    }
     function reject(actor, text) {
       if (actor.id && actor.id !== 'mj' && NS.net.nightReply) NS.net.nightReply(actor.id,text);
       else host.toast(text);
@@ -391,7 +411,7 @@
       document.body.classList.remove('night-mode');
       $('clocksub').textContent = '67超市 · 夜班暴走';
     }
-    return { active:active, begin:begin, tick:tick, reset:reset, focus:focus, choices:choices, extras:extras, perform:perform, near:reachable,
+    return { active:active, begin:begin, complete:complete, completed:completed, tick:tick, reset:reset, focus:focus, choices:choices, extras:extras, perform:perform, near:reachable,
       input:input, watch:watch, capture:capture, replayFigure:replayFigure, conditions:conditions, link:link, note:note, refresh:refresh, cancel:clearDialog, choosing:function () { return !!prompt; },
       title:function () { return book.titles[day()]; }, stepCount:function () { return steps.length; },
       save:save, readSave:function () { return readSave() || readSave(true); } };

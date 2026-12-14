@@ -1226,13 +1226,13 @@ async function verifyEndgame(page) {
   m = await modes();
   assert.deepEqual([m.act, m.bossOn, m.bossMax, m.phase, m.bgm], [4, true, 420, 1, 'boss'], JSON.stringify(m));
 
-  /* 阶段切换没有事件可听（js/modes.js 不发总线消息），而贴脸霰弹三枪就能打死，
-     所以在页面里按 50ms 采样，别指望 Node 这边一轮一轮地正好撞见每个阶段。 */
+  /* 回归夹具持续贴近进攻，检验跨阶段截断、真实护罩和开窗，不把调试定位计作自然通关。 */
   await evaluate(`(() => {
-    const v = window.__boss = { phases: {}, shield: false, domain: false, err: '' };
+    const v = window.__boss = { phases: {}, cues: {}, shield: false, domain: false, err: '' };
     v.timer = setInterval(() => {
       try {
         const st = NS.modes.state();
+        v.cues[st.boss.action] = true;
         v.phases[st.boss.phase] = (v.phases[st.boss.phase] || 0) + 1;
         if (st.boss.shield) v.shield = true;
         if (NS.market.domainOn()) v.domain = true;
@@ -1277,6 +1277,24 @@ async function verifyEndgame(page) {
       (s.clown ? `/c${s.clown[0]},${s.clown[1]}${s.clownState}/reach${s.reach ? 1 : 0}` : '/noClown') +
       `/hits${s.hits}`);
     if (s.done) break;
+    if(s.shield){
+      assert.equal(s.phase,2);
+      assert.equal(s.domain,true);
+      if(s.reloading){await delay(200);continue;}
+      if(!s.mag){await press('KeyR');await delay(350);continue;}
+      assert.equal(s.hp,280,'第一阶段不能溢出');
+      await fire();shots++;
+      await delay(460);
+      assert.equal((await modes()).bossHp,280,'护罩必须挡住贴脸攻击');
+      const bowl=await evaluate('NS.marketData.stations.bowl');
+      await teleport(...bowl.stand,0);
+      await face(bowl.point[0],bowl.point[2]);
+      assert.match(await evaluate('NS.debug.find("E")'),/掀翻大碗/);
+      await press('KeyE');
+      assert.equal(await evaluate('NS.market.domainOn()'),false);
+      assert.equal(await evaluate('NS.modes.state().boss.broken'),true);
+      continue;
+    }
     if (s.playerHp < 45) { await evaluate('NS.debug.healPlayer(60)'); heals++; }
     if (s.mag === 0 && !s.reloading) {
       if (s.reserve > 0) { await press('KeyR'); await delay(500); } else { await evaluate('NS.debug.refillAmmo()'); }
@@ -1292,6 +1310,8 @@ async function verifyEndgame(page) {
   m = await modes();
   assert.deepEqual(Object.keys(sampled.phases).sort(), ['1', '2', '3'],
     `Boss 必须走完三个阶段（${shots} 枪）：` + trail.slice(-14).join(' '));
+  for (const cue of ['line','rest','blast']) assert.ok(sampled.cues[cue], 'missing boss cue '+cue);
+  assert.ok(shots>3, '不能三枪跳过三阶段');
   assert.ok(sampled.shield && sampled.domain, 'P2 必须开减伤护盾并展开 67 餐厅领域');
   assert.deepEqual([m.act, m.bossOn, m.hasKey, m.bgm], [5, false, true, 'escape'], JSON.stringify(m));
   console.log(`OK  (5) three boss phases with ${shots} real mouse shots (${heals} heals needed); the clown surrenders and hands over the key`);

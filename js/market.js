@@ -1,6 +1,6 @@
 /* 夜班 · 67超市：经营系统
    经济（棍母辣条）/ 工作（小丑派活、限时、报酬）/ 商品（打碎、消失、被买走、补货）/ 设施（照明、监控、电子门）/
-   67餐厅领域（老板 Boss 遭遇：必须吃完、不许离开卖场、吃完没奖励、浪费有惩罚）。
+   餐厅的大碗面在第二阶段提供护罩，掀翻或打翻均可破解。
    货币只有一个来源：火箭浣熊模块里的「棍母辣条」计数（NS.Rocket.state().snacks），这里只做增减与记录。
    坐标、货架、工作、站位全部来自 js/market-data.js。 */
 (function () {
@@ -37,7 +37,6 @@
     { min: 105, job: 'serve' }, { min: 140, job: 'unload' }, { min: 175, job: 'fix_light' }
   ];
   /* 卖场矩形（67餐厅领域要求玩家留在卖场里）：取自地图数据，四周各留出门洞厚度 */
-  var FLOOR = (M.walkBase && M.walkBase[0]) || [-7.7, -6.3, 7.7, 6.4];
 
   /* ---------- 坐标 ---------- */
   function posOf(name) {
@@ -297,107 +296,85 @@
     host.sub('顾客结账：服务费 +' + tip + ' 包棍母辣条', false, 2600);
   }
 
-  /* ---------- 67餐厅领域（老板 Boss 遭遇） ---------- */
+  /* 餐厅的护罩只在第二阶段存在。碗与演员共用真实桌间走道。 */
   function buildFood() {
     if (food) return;
-    var THREE = host.THREE, g = new THREE.Group();
-    function box(w, h, d, col, x, y, z) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), NS.lam({ color: col })); m.position.set(x, y, z); g.add(m); return m; }
-    box(0.62, 0.03, 0.44, 0x6b4a2f, 0, 0.015, 0);                                   // 托盘
-    var bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.11, 0.1, 16), NS.lam({ color: 0xe8e4da }));
-    bowl.position.y = 0.08; g.add(bowl);
-    var nd = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 16), NS.lam({ color: 0x8a5a2b }));
-    nd.position.y = 0.125; g.add(nd);
-    box(0.02, 0.02, 0.3, 0x9a7b4f, 0.1, 0.15, 0); box(0.02, 0.02, 0.3, 0x9a7b4f, 0.14, 0.15, 0);   // 筷子
-    g.position.set(S.food[0], 0, S.food[1]);
-    host.scene.add(g);
-    food = { g: g, noodle: nd };
+    var T=host.THREE, root=new T.Group();
+    function mesh(geo,material,x,y,z) {
+      var m=new T.Mesh(geo,material);m.position.set(x,y,z);root.add(m);return m;
+    }
+    function disc(top,bottom,h,color,y) {
+      return mesh(new T.CylinderGeometry(top,bottom,h,36),NS.lam({color:color}),0,y,0);
+    }
+    root.name='67-noodles';
+    disc(0.47,0.5,0.13,0x242f39,0.075);
+    disc(0.17,0.26,0.56,0x447690,0.39);
+    disc(0.79,0.72,0.09,0xbc3331,0.67);
+    disc(0.69,0.37,0.39,0xf9eed6,0.90);
+    disc(0.692,0.678,0.044,0x2277ab,1.077);
+    var nd=disc(0.645,0.645,0.05,0xb25722,1.10);
+    for(var i=0;i<13;i++){
+      var p=i*2.4,r=0.08+0.031*i;
+      var ring=mesh(new T.TorusGeometry(0.14,0.028,5,19),NS.lam({color:i%3===0?0xffc15e:0xf7dc8c}),
+        Math.sin(p)*r,1.14+i%3*0.019,Math.cos(p)*r);
+      ring.rotation.x=1.45+Math.sin(i)*0.39;
+    }
+    for(var k=0;k<2;k++){
+      var chop=mesh(new T.CylinderGeometry(0.019,0.01,1.24,7),NS.lam({color:0x882f27}),0.36,1.52,k*0.098);
+      chop.rotation.z=-0.47-k*0.17;
+    }
+    var glow=new T.MeshBasicMaterial({color:0x59d7ff,transparent:true,opacity:0.20,depthWrite:false});
+    mesh(new T.SphereGeometry(1.10,32,18,0,Math.PI*2,0,Math.PI*0.62),glow,0,0.86,0);
+    root.position.set(S.food[0],0,S.food[1]);
+    host.scene.add(root);food={g:root,noodle:nd,glow:glow};
   }
   function removeFood() { if (food) { NS.disposeModel(food.g); food = null; } }
-  function startDomain(bossMode) {
-    st.domain = { on: true, t: 0, left: bossMode ? 35 : 80, bites: 0, need: 5, out: 0, warned: false, biteCd: 0, bossMode: !!bossMode, bowlHp: 80, maxBowlHp: 80 };
-    st.domainTried = true;
+  function startDomain() {
+    var b=NS.modes.state().boss;
+    if(!b.on||b.phase!==2||!b.shield||st.domain||NS.net.isGuestMatch())return;
+    var hp=b.support==='duck'?(b.supportStrong?1:2):3;
+    st.domain={on:true,bossMode:true,bowlHp:hp,maxBowlHp:hp,next:0};
+    st.domainTried=true;
     buildFood();
-    host.addTask('mkt_domain', bossMode ? '67餐厅领域：拿霰弹枪轰碎巨型拌面或按E掀翻破盾！' : '67餐厅：把拌面吃完（不许离开卖场）', true);
-    host.emit('boss:domain', { bossMode: !!bossMode });
-    pa('clown_welcome_67', true);
-    if (NS.voice) NS.voice.say('clown_noodle', { x: S.food[0], z: S.food[1], prio: 3, force: true, noCooldown: true });
+    host.emit('boss:domain',{bossMode:true});
   }
-  function damageBowl(dmg) {
-    if (!st.domain || !st.domain.bossMode) return false;
-    st.domain.bowlHp = Math.max(0, st.domain.bowlHp - (dmg || 20));
-    scaleBowl();
-    if (st.domain.bowlHp <= 0) {
-      endDomain('flipped');
-    }
+  function damageBowl() {
+    if (!st.domain || NS.net.isGuestMatch() || st.domain.next>host.now()) return false;
+    st.domain.next=host.now()+0.4;
+    st.domain.bowlHp--;
+    if(st.domain.bowlHp<=0)endDomain();
+    else scaleBowl();
     return true;
   }
-  function scaleBowl() {
-    if (!food) return;
-    var sc = Math.max(0.2, st.domain.bowlHp / st.domain.maxBowlHp);
-    food.noodle.scale.set(sc, sc, sc);
+  function scaleBowl(){
+    if(!food||!st.domain)return;
+    food.glow.opacity=0.05+0.15*st.domain.bowlHp/st.domain.maxBowlHp;
+    food.g.rotation.z=(1-st.domain.bowlHp/st.domain.maxBowlHp)*0.17;
   }
   function applyDomain(saved) {
-    st.domain = saved ? Object.assign({}, saved) : null;
-    if (st.domain) { buildFood(); scaleBowl(); }
-    else { removeFood(); host.removeTask('mkt_domain'); }
+    st.domain=saved?Object.assign({},saved):null;
+    if(st.domain){buildFood();scaleBowl();}else removeFood();
   }
-  function flipBowl() {
-    if (!st.domain) return;
-    if (NS.net && NS.net.isGuestMatch()) { NS.net.sendInteract('bowl'); return; }
-    endDomain('flipped');
+  function canFlip(p) {
+    return !!(p&&st.domain&&Math.hypot(p.x-S.food[0],p.z-S.food[1])<=2.3&&
+      host.clearWalk(p.x,p.z,S.food[0],S.food[1],0.02,false,0.08));
   }
-  function endDomain(how) {
-    if (!st.domain) return;
-    var wasBoss = !!st.domain.bossMode;
-    st.domain = null; removeFood(); host.removeTask('mkt_domain');
-    if (how === 'done' || how === 'flipped') {
-      st.domainDone = true;
-      bossSay('clown_domain_done');
-      host.emit('boss:domainEnd', { ok: true, how: how });
-      if (how === 'flipped') {
-        if (NS.audio && NS.audio.doorKick) NS.audio.doorKick();
-        host.sub('你一脚掀翻了67大碗面！Boss破防！', false, 3600);
-        if (NS.modes && NS.modes.onDomainBroken) NS.modes.onDomainBroken();
-      } else {
-        host.sub('吃完了。没有任何奖励。', false, 4200);
-        if (wasBoss && NS.modes && NS.modes.onDomainBroken) NS.modes.onDomainBroken();
-      }
-      return;
-    }
-    host.emit('boss:domainEnd', { ok: false, by: how });
-    if (wasBoss) {
-      if (NS.modes && NS.modes.onDomainTimeout) NS.modes.onDomainTimeout();
-      return;
-    }
-    if (how === 'guard' && NS.voice) NS.voice.say('clown_must_eat', { prio: 9, force: true, noCooldown: true, subtitle: false });
-    host.caught(how);                                             // 浪费有惩罚 / 离开卖场：王警卫来「陪」
+  function flipBowl(p) {
+    if(!canFlip(p||host.P))return false;
+    if(NS.net.isGuestMatch()){NS.net.sendInteract('bowl');return true;}
+    return endDomain();
   }
-  function bite() {
-    var d = st.domain;
-    if (!d || d.biteCd > 0) return;
-    d.bites++; d.biteCd = 1.5;
-    if (food) { var k = 1 - 0.17 * d.bites; food.noodle.scale.set(k, 1, k); }
-    host.A.click();
-    host.emit('boss:bite', { n: d.bites });
-    if (d.bites === 2) bossSay('clown_domain_warn', undefined, true);
-    if (d.bites >= d.need) endDomain('done');
+  function endDomain() {
+    if(!st.domain||NS.net.isGuestMatch())return false;
+    st.domainDone=true;
+    applyDomain(null);
+    host.emit('boss:domainEnd',{ok:true,how:'flipped'});
+    NS.modes.onDomainBroken();
+    if(host.A.slipFall)host.A.slipFall(0);
+    host.sub('大碗翻了！护罩消失。',false,2200);
+    return true;
   }
-  function inSalesFloor(P) { return P.x >= FLOOR[0] && P.x <= FLOOR[2] && P.z >= FLOOR[1] + 0.2 && P.z <= FLOOR[3] - 0.3; }
-  function updateDomain(dt) {
-    var d = st.domain, P = host.P;
-    d.t += dt; d.left -= dt; d.biteCd -= dt;
-    if (!inSalesFloor(P)) {
-      d.out += dt;
-      if (!d.warned && d.out > 1.5) { d.warned = true; bossSay('clown_must_eat', undefined, true); host.emit('boss:warn', {}); }
-      if (d.out > 7) { endDomain('guard'); return; }
-    } else { d.out = Math.max(0, d.out - dt * 2); d.warned = false; }
-    if (d.left <= 0) { endDomain('clown'); return; }
-    if (d.bossMode) {
-      host.setTaskText('mkt_domain', '67餐厅领域：轰碎或按 E 掀翻大碗面破盾（剩 ' + Math.ceil(d.left) + ' 秒）');
-    } else {
-      host.setTaskText('mkt_domain', '67餐厅：把拌面吃完（' + d.bites + ' / ' + d.need + '，剩 ' + Math.ceil(d.left) + ' 秒）');
-    }
-  }
+
 
   /* ---------- 交互 ---------- */
   function regInts() {
@@ -442,13 +419,10 @@
       done: settle
     });
     host.addInt({
-      key: 'E', near: function () { return !!st.domain && Math.hypot(host.P.x - S.food[0], host.P.z - S.food[1]) < 2.0; },
-      enabled: function () { return !!st.domain && (st.domain.bossMode || st.domain.biteCd <= 0); },
-      label: function () {
-        if (st.domain && st.domain.bossMode) return '<b>E</b> 一脚掀翻大碗面（破除Boss领域！）';
-        return '<b>E</b> 吃一口拌面（' + st.domain.bites + ' / ' + st.domain.need + '）';
-      },
-      act: function () { if (st.domain && st.domain.bossMode) flipBowl(); else bite(); }
+      key:'E', pos:new host.THREE.Vector3(S.food[0],1.04,S.food[1]), prio:16, range:2.72, rangeMul:1, angle:1.58,
+      enabled:function(){return canFlip(host.P);},
+      label:function(){return '<b>E</b> 掀翻大碗面 · 破除护罩';},
+      act:function(){flipBowl();}
     });
   }
 
@@ -537,7 +511,6 @@
         host.setTaskText('mkt_' + id, j.name + '（' + (s.grace ? '宽限 ' : '剩 ') + left + ' 秒）');
       }
     }
-    if (st.domain && !(NS.net && NS.net.isGuestMatch())) updateDomain(worldDt === undefined ? taskDt : worldDt);
     if (regularWork && !st.pa && G.min >= 330) { st.pa = 1; pa('clown_pa_closing'); }
   }
 
@@ -576,7 +549,7 @@
     broken: broken, firstBroken: firstBroken, facPos: facPos, breakFac: breakFac, repair: repair,
     manned: manned, sale: sale, assign: assign, complete: complete, fail: fail, jobs: function () { return jobs; },
     domainOn: function () { return !!(st.domain && st.domain.on); },
-    domainSnapshot: domainSnapshot, applyDomain: applyDomain, startDomain: startDomain, flipBowl: flipBowl, damageBowl: damageBowl, foodPos: function () { return S.food; }, endDomain: endDomain, settle: settle,
+    domainSnapshot: domainSnapshot, applyDomain: applyDomain, startDomain: startDomain, flipBowl: flipBowl, damageBowl: damageBowl, foodPos: function () { return S.food; }, canFlip: canFlip, settle: settle,
     debug: function () { return { st: st, fac: fac, jobs: jobs, items: items, spills: spills }; }
   };
 })();

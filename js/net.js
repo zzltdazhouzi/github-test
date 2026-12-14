@@ -356,11 +356,11 @@
       var W = host.W, action = null, pos = null, range = 0;
       if (m.kind === 'cage' && W.cageDoor) { action = NS.modes.tryOpenCage; pos = W.cageDoor.pos; range = 2.8; }
       if (m.kind === 'gun' && W.cageDoor && W.cageDoor.open) { action = NS.modes.pickupGun; pos = W.cageGunPos; range = 2.5; }
-      if (m.kind === 'door' && NS.modes.state().hasKey) { action = NS.modes.kickDoor; pos = { x: 0, z: 6 }; range = 3.1; }
+      if (m.kind === 'door' && NS.modes.state().hasKey) { action = NS.modes.kickDoor; pos = { x:NS.marketData.poi.frontdoor[0], z:NS.marketData.poi.frontdoor[2] }; range = 3.1; }
       if (m.kind === 'scooter' && W.scooter) { action = NS.modes.mountScooter; pos = W.scooter.home; range = 3.2; }
       if (m.kind === 'bowl' && NS.market) {
         var food = NS.market.foodPos();
-        action = NS.market.flipBowl; pos = { x: food[0], z: food[1] }; range = 2.3;
+        action = function () { NS.market.flipBowl({ x:peer.tx,z:peer.tz }); }; pos = { x: food[0], z: food[1] }; range = 2.3;
       }
       if (action && pos && Math.hypot(pos.x - peer.tx, pos.z - peer.tz) <= range) action();
     }

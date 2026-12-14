@@ -762,11 +762,13 @@
       }
 
       if (hitInfo) {
+        if (hitInfo.type === 'duplicate') { host.scene.remove(b.mesh); bullets.splice(i, 1); continue; }
         if (b.remotePlayer) NS.net.creditHit(b.remotePlayer, hitInfo, b.sausage);
         else if (hitInfo.type === 'teammate') { st.stats.hits++; st.stats.ffHits++; showHitmarker('友伤糊脸！'); }
         else { st.stats.hits++; st.stats.enemySlime++; showHitmarker(hitInfo.label || '糊脸！'); }
         if (host.A && host.A.milkSplat) host.A.milkSplat(host.panOf ? host.panOf(nx, nz) : 0, 0.55);
-        spawnDecal(nx, Math.max(0.05, ny), nz, 0, 1, 0, b.sausage ? 1.5 : 0.9);
+        // 击中角色后只在脚下留痕，不能把水平白片贴在视线高度。
+        spawnDecal(nx, 0.012, nz, 0, 1, 0, b.sausage ? 0.95 : 0.55);
         host.scene.remove(b.mesh);
         bullets.splice(i, 1);
         continue;

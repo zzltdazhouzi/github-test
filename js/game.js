@@ -3373,7 +3373,7 @@ window.NS.models.ready.then(function startGame() {
       if (NS.market && NS.market.domainOn && NS.market.domainOn() && NS.market.foodPos) {
         var fp = NS.market.foodPos();
         if (Math.hypot(hit.x - fp[0], hit.z - fp[1]) < 0.9 && reachable(fp[0], fp[1])) {
-          NS.market.damageBowl(hit.damage || 20);
+          if(!NS.market.damageBowl(hit.damage || 20)) return {type:'duplicate'};
           return { type: 'bowl', label: '轰拌面!' };
         }
       }
@@ -3831,9 +3831,10 @@ window.NS.models.ready.then(function startGame() {
     confirmFresh = false;
     var nightly = selectedMode === 'nights', c = NS.modes.nights.readSave();
     $('continue-night').hidden = !nightly || !c;
-    if (c) $('continue-night').textContent = '继续　·　第 ' + c.time.day + ' 夜　' + NS.nightBook.titles[c.time.day] + (c.mode.night.closed ? ' / 已交班' : '');
+    var album=NS.modes.nights.completed();
+    if (c) $('continue-night').textContent = (c.mode.run.seed===album.seed && c.time.day===7?'重温':'继续')+'　·　第 ' + c.time.day + ' 夜　' + NS.nightBook.titles[c.time.day] + (c.mode.night.closed ? ' / 已交班' : '');
     $('gobtn').textContent = nightly ? (c ? '重新开始七夜' : '开始第一夜') : selectedMode === 'story' ? '打卡 · 五幕快速班' : '开始无尽班次';
-    $('start-intro').textContent = nightly ? '领工牌，给顾客找零。　留好每一张小票。' :
+    $('start-intro').textContent = nightly ? (album.found.length ? '上次结局「'+album.last+'」　已收集 '+album.found.length+' / 5' : '领工牌，给顾客找零。　留好每一张小票。') :
       selectedMode === 'story' ? '一晚五幕。做完两单，去办公室汇报。' : '抵住每一波混乱，趁休息时补给。';
   }
   function resumeNight(c) {
