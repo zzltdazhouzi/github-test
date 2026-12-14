@@ -265,16 +265,20 @@
     var cartGroup = new THREE.Group();
     cartGroup.position.set(-1.55, 0, 0);
     cartGroup.visible = false;
-    shape(new THREE.BoxGeometry(0.86, 0.42, 0.54), NS.lam({ color: 0x9aa0a6 }), 0, 0.56, 0, cartGroup);
-    shape(new THREE.BoxGeometry(0.82, 0.04, 0.50), metal, 0, 0.36, 0, cartGroup);
-    shape(new THREE.BoxGeometry(0.04, 0.04, 0.56), NS.lam({ color: 0xc5281c }), -0.45, 0.92, 0, cartGroup);
-    rod([-0.42, 0.77, -0.24], [-0.45, 0.92, -0.24], 0.02, metal, cartGroup);
-    rod([-0.42, 0.77, 0.24], [-0.45, 0.92, 0.24], 0.02, metal, cartGroup);
+    if (!NS.models.attach(cartGroup,'shopping_cart',0,0,0,Math.PI/2)) {
+      shape(new THREE.BoxGeometry(0.86, 0.42, 0.54), NS.lam({ color: 0x9aa0a6 }), 0, 0.56, 0, cartGroup);
+      shape(new THREE.BoxGeometry(0.82, 0.04, 0.50), metal, 0, 0.36, 0, cartGroup);
+      shape(new THREE.BoxGeometry(0.04, 0.04, 0.56), NS.lam({ color: 0xc5281c }), -0.45, 0.92, 0, cartGroup);
+      rod([-0.42, 0.77, -0.24], [-0.45, 0.92, -0.24], 0.02, metal, cartGroup);
+      rod([-0.42, 0.77, 0.24], [-0.45, 0.92, 0.24], 0.02, metal, cartGroup);
+    }
     rod([0.42, 0.42, 0], [0.85, 0.48, 0], 0.018, metal, cartGroup);
-    [[-0.34, -0.22], [0.34, -0.22], [-0.34, 0.22], [0.34, 0.22]].forEach(function (w) {
-      shape(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 12), rubber, w[0], 0.08, w[1], cartGroup).rotation.x = Math.PI / 2;
-      shape(new THREE.BoxGeometry(0.03, 0.28, 0.03), metal, w[0], 0.22, w[1], cartGroup);
-    });
+    if (!NS.models.has('shopping_cart')) {
+      [[-0.34, -0.22], [0.34, -0.22], [-0.34, 0.22], [0.34, 0.22]].forEach(function (w) {
+        shape(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 12), rubber, w[0], 0.08, w[1], cartGroup).rotation.x = Math.PI / 2;
+        shape(new THREE.BoxGeometry(0.03, 0.28, 0.03), metal, w[0], 0.22, w[1], cartGroup);
+      });
+    }
     group.add(cartGroup);
 
     scene.add(group);
@@ -298,6 +302,7 @@
     var regions = [];
     M.zones.forEach(function (z) { z.rects.forEach(function (r) { regions.push({ id: z.id, rect: r }); }); });
     var b = NS.createZoneBatch(regions);
+    var art = NS.models.batch(), has = NS.models.has, mount=NS.models.attach;
     var lighting = W.lighting = NS.createLighting(scene);
 
     var PUBLIC = { cashier: 1, entrance: 1, service: 1, dining: 1, grocery: 1, drinks: 1, promo: 1, snacks: 1, household: 1, frozen: 1, fresh: 1 };
@@ -321,7 +326,7 @@
     var FLOOR_TAG = { floor: 'floor', tile: 'tile', bathFloor: 'bathFloor', concFloor: 'concFloor' };
     M.rooms.forEach(function (rm) {
       var r = rm.rect, w = r[2] - r[0], d = r[3] - r[1], cx = (r[0] + r[2]) / 2, cz = (r[1] + r[3]) / 2;
-      var tag = FLOOR_TAG[rm.floor];
+      var tag = rm.id === 'restroom' ? 'wcFloor' : FLOOR_TAG[rm.floor];
       if (tag) b.quad(cx, 0, cz, w, d, 'y+', WHITE, tag);
       else {
         var tex = FLOOR_TEX[rm.floor]();
@@ -346,16 +351,22 @@
     b.quad(0, 0.001, 15.9, 3.2, 0.2, 'y+', WHITE, 'tile');
     /* 店外：人行道 / 路沿 / 停车场 / 逃亡公路 */
     b.box(0, 0.03, 17.1, 42, 0.06, 2.2, 0xb4b4b4, 'concFloor');
-    b.box(0, 0.07, 18.2, 42, 0.14, 0.16, 0x8a8c8e, 'concFloor');
+    if (!art('storefront_curb',0,0,18.2)) {
+      b.box(0, 0.07, 18.2, 42, 0.14, 0.16, 0x8a8c8e, 'concFloor');
+    }
     b.quad(0, -0.02, 43, 90, 50, 'y+', WHITE, 'asphalt');
     b.box(0, 0.002, 43, 15, 0.01, 50, 0x1c1f23, 'asphalt');
-    for (var px = -13; px <= 13; px += 4) b.box(px, 0.004, 21.6, 0.12, 0.01, 4.6, 0xb4b4aa);
+    if (!art('parking_stripes',0,0,21.6)) {
+      for (var px = -13; px <= 13; px += 4) b.box(px, 0.004, 21.6, 0.12, 0.01, 4.6, 0xb4b4aa);
+    }
     for (var lz = 31; lz <= 66; lz += 3.6) b.quad(0, 0.006, lz, 0.22, 1.8, 'y+', 0xf4c430);
     /* 逃亡路上的路灯杆 */
     [-7.6, 7.6].forEach(function (x) {
       [33, 45].forEach(function (z) {
-        b.box(x, 2.4, z, 0.14, 4.8, 0.14, 0x3b4048, 'steel');
-        b.box(x > 0 ? x - 0.5 : x + 0.5, 4.75, z, 1.1, 0.1, 0.16, 0x3b4048, 'steel');
+        if (!art('finale_road_lamp',x,-0.02,z,x>0?Math.PI:0)) {
+          b.box(x, 2.4, z, 0.14, 4.8, 0.14, 0x3b4048, 'steel');
+          b.box(x > 0 ? x - 0.5 : x + 0.5, 4.75, z, 1.1, 0.1, 0.16, 0x3b4048, 'steel');
+        }
         var sl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.18), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
         sl.position.set(x > 0 ? x - 0.85 : x + 0.85, 4.68, z);
         scene.add(sl);
@@ -363,9 +374,11 @@
     });
     (function buildExitArch() {
       var az = M.escape.archZ;
-      b.box(-4.8, 2.3, az, 0.34, 4.6, 0.34, 0x222831, 'steel');
-      b.box(4.8, 2.3, az, 0.34, 4.6, 0.34, 0x222831, 'steel');
-      b.box(0, 4.75, az, 10.2, 0.65, 0.42, 0x161a22, 'dark');
+      if (!art('finale_exit_arch',0,0,az)) {
+        b.box(-4.8, 2.3, az, 0.34, 4.6, 0.34, 0x222831, 'steel');
+        b.box(4.8, 2.3, az, 0.34, 4.6, 0.34, 0x222831, 'steel');
+        b.box(0, 4.75, az, 10.2, 0.65, 0.42, 0x161a22, 'dark');
+      }
       var archSign = plane(6.4, 0.9, ctex(768, 128, function (g, w, h) {
         g.fillStyle = '#0e131a'; g.fillRect(0, 0, w, h);
         g.strokeStyle = '#ffd54f'; g.lineWidth = 8; g.strokeRect(8, 8, w - 16, h - 16);
@@ -392,7 +405,10 @@
       rp.position.set(cx, 1.6, 15.904); scene.add(rp);
     }
     /* 腰线 / 踢脚线要按分区切段：一条 32m 的西墙会同时经过卖场、通道、后仓 */
-    function stripe(fx, fz, sx, sz, zid) {
+    function stripe(fx, fz, sx, sz, zid, dir) {
+    var alongX = sx > sz, ry = alongX ? (dir>0 ? 0 : Math.PI) : dir*Math.PI/2;
+    if (art(zid && PUBLIC[zid] ? 'wall_protection_public' : 'wall_protection_service',
+        fx-(alongX?0:dir*0.011),0,fz-(alongX?dir*0.011:0),ry,[Math.max(sx,sz),1,1])) return;
       if (zid && PUBLIC[zid]) {
         b.box(fx, 1.05, fz, sx, 0.16, sz, BLUE);
         b.box(fx, 0.93, fz, sx, 0.05, sz, ORANGE);
@@ -426,7 +442,7 @@
           if (!inRoom(f[0], cz)) return;
           segments(z0, z1, cutsAt(f[0], 'z')).forEach(function (s) {
             var mz = (s[0] + s[1]) / 2, zn = zoneAt(f[0], mz);
-            stripe(f[1], mz, 0.02, s[1] - s[0], zn && zn.id);
+            stripe(f[1], mz, 0.02, s[1] - s[0], zn && zn.id, f[0] > cx ? 1 : -1);
           });
         });
       } else {
@@ -434,7 +450,7 @@
           if (!inRoom(cx, f[0])) return;
           segments(x0, x1, cutsAt(f[0], 'x')).forEach(function (s) {
             var mx = (s[0] + s[1]) / 2, zn = zoneAt(mx, f[0]);
-            stripe(mx, f[1], s[1] - s[0], 0.02, zn && zn.id);
+            stripe(mx, f[1], s[1] - s[0], 0.02, zn && zn.id, f[0] > cz ? 1 : -1);
           });
         });
       }
@@ -442,19 +458,27 @@
     /* 正门西侧一段做成实心宣传栏（导向图挂在上面），其余是玻璃 */
     b.box(-3.0, 2.1, 15.9, 2.8, 4.2, 0.2, 0x33373d, 'dark');
     [-20.94, -16.85, -12.7, -8.55, -4.4, 1.66, 5.48, 9.36, 13.24, 17.12, 20.94].forEach(function (x) {
-      b.box(x, 1.6, 15.9, 0.12, 2.6, 0.2, DARK, 'dark');
+      if (!art('fixed_storefront_mullion',x,0.3,15.9)) {
+        b.box(x, 1.6, 15.9, 0.12, 2.6, 0.2, DARK, 'dark');
+      }
     });
     storefront(-21.0, -4.4);
     storefront(1.6, 21.0);
     /* 正门门楣 + 风幕机 */
     b.box(0, 3.35, 15.9, 3.2, 1.7, 0.2, DARK, 'dark');
-    b.box(0, 2.62, 15.7, 1.9, 0.2, 0.2, 0xd8dadb);
-    b.box(0, 2.51, 15.7, 1.7, 0.02, 0.14, DARK, 'dark');
+    if (!art('entry_air_curtain',0,2.5,15.7)) {
+      b.box(0, 2.62, 15.7, 1.9, 0.2, 0.2, 0xd8dadb);
+      b.box(0, 2.51, 15.7, 1.7, 0.02, 0.14, DARK, 'dark');
+    }
     /* 门厅：地垫 + 一摞购物篮 */
-    b.quad(0, 0.008, 14.6, 2.6, 1.4, 'y+', WHITE, 'mat');
+    if (!art('entry_ribbed_mat',0,0,14.6)) {
+      b.quad(0, 0.008, 14.6, 2.6, 1.4, 'y+', WHITE, 'mat');
+    }
     for (var bk = 0; bk < 5; bk++) {
-      b.box(2.0, 0.1 + bk * 0.075, 15.35, 0.44, 0.2, 0.32, 0xc5281c);
-      b.box(2.0, 0.2 + bk * 0.075, 15.35, 0.46, 0.02, 0.34, 0x8f1c14);
+      if (!art('hand_basket',2,bk*0.075,15.35)) {
+        b.box(2.0, 0.1 + bk * 0.075, 15.35, 0.44, 0.2, 0.32, 0xc5281c);
+        b.box(2.0, 0.2 + bk * 0.075, 15.35, 0.46, 0.02, 0.34, 0x8f1c14);
+      }
     }
 
     /* ------------------------------------------------------------------ */
@@ -463,13 +487,25 @@
     function frame(x0, z0, x1, z1, h) {
       var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, wx = x1 - x0, wz = z1 - z0, t = 0.05, e = 0.03;
       if (wx <= wz) {
-        b.box(cx, h / 2, z0 + t / 2, wx + 2 * e, h, t, DARK, 'dark');
-        b.box(cx, h / 2, z1 - t / 2, wx + 2 * e, h, t, DARK, 'dark');
-        b.box(cx, h - t / 2, cz, wx + 2 * e, t, wz, DARK, 'dark');
+        if (!art('portal_jamb',cx,0,z0+t/2,-Math.PI/2,[1,h,1])) {
+          b.box(cx, h / 2, z0 + t / 2, wx + 2 * e, h, t, DARK, 'dark');
+        }
+        if (!art('portal_jamb',cx,0,z1-t/2,Math.PI/2,[1,h,1])) {
+          b.box(cx, h / 2, z1 - t / 2, wx + 2 * e, h, t, DARK, 'dark');
+        }
+        if (!art('portal_header',cx,h-t/2,z0+.049,-Math.PI/2,[wz-.098,1,1])) {
+          b.box(cx, h - t / 2, cz, wx + 2 * e, t, wz, DARK, 'dark');
+        }
       } else {
-        b.box(x0 + t / 2, h / 2, cz, t, h, wz + 2 * e, DARK, 'dark');
-        b.box(x1 - t / 2, h / 2, cz, t, h, wz + 2 * e, DARK, 'dark');
-        b.box(cx, h - t / 2, cz, wx, t, wz + 2 * e, DARK, 'dark');
+        if (!art('portal_jamb',x0+t/2,0,cz,0,[1,h,1])) {
+          b.box(x0 + t / 2, h / 2, cz, t, h, wz + 2 * e, DARK, 'dark');
+        }
+        if (!art('portal_jamb',x1-t/2,0,cz,Math.PI,[1,h,1])) {
+          b.box(x1 - t / 2, h / 2, cz, t, h, wz + 2 * e, DARK, 'dark');
+        }
+        if (!art('portal_header',x0+.049,h-t/2,cz,0,[wx-.098,1,1])) {
+          b.box(cx, h - t / 2, cz, wx, t, wz + 2 * e, DARK, 'dark');
+        }
       }
     }
     M.openings.forEach(function (o) {
@@ -483,17 +519,23 @@
     /*  天花板设备：出风口 / 烟感 / 喷淋                                     */
     /* ------------------------------------------------------------------ */
     [[-10.6, 1.5], [10.6, 1.5], [-10.6, 8.15], [10.6, 8.15], [0, -4.7], [0, 12.6]].forEach(function (p) {
-      b.box(p[0], 3.185, p[1], 0.96, 0.03, 0.96, 0xd8dadb);
-      b.quad(p[0], 3.168, p[1], 0.86, 0.86, 'y-', WHITE, 'vent');
+      if (!art('ceil_square_diffuser',p[0],3.2,p[1])) {
+        b.box(p[0], 3.185, p[1], 0.96, 0.03, 0.96, 0xd8dadb);
+        b.quad(p[0], 3.168, p[1], 0.86, 0.86, 'y-', WHITE, 'vent');
+      }
     });
     [[-16, 5], [16, 5], [-5, 11], [5, 11], [0, 1.5], [-14, -2], [14, -2]].forEach(function (p) {
-      b.box(p[0], 3.18, p[1], 0.11, 0.04, 0.11, 0xe4e6e6);
-      b.box(p[0], 3.155, p[1], 0.05, 0.012, 0.05, 0xc9cccc);
+      if (!art('ceil_smoke_alarm',p[0],3.2,p[1])) {
+        b.box(p[0], 3.18, p[1], 0.11, 0.04, 0.11, 0xe4e6e6);
+        b.box(p[0], 3.155, p[1], 0.05, 0.012, 0.05, 0xc9cccc);
+      }
     });
     [-16, -8, 0, 8, 16].forEach(function (x) {
       [-5, 0.5, 5.5, 11].forEach(function (z) {
-        b.box(x + 1.4, 3.17, z, 0.05, 0.06, 0.05, 0x9aa0a6, 'metal');
-        b.box(x + 1.4, 3.135, z, 0.07, 0.012, 0.07, 0xb02a2a);
+        if (!art('ceil_sprinkler_head',x+1.4,3.2,z)) {
+          b.box(x + 1.4, 3.17, z, 0.05, 0.06, 0.05, 0x9aa0a6, 'metal');
+          b.box(x + 1.4, 3.135, z, 0.07, 0.012, 0.07, 0xb02a2a);
+        }
       });
     });
 
@@ -501,6 +543,7 @@
     /*  墙面小件：插座 / 开关 / 钟 / 灭火器 / 急救箱                          */
     /* ------------------------------------------------------------------ */
     function socket(x, y, z, ax, sgn) {
+    if (art('wall_socket_shell',x,y,z,ax==='x'?sgn*Math.PI/2:sgn>0?0:Math.PI)) return;
       if (ax === 'x') {
         b.box(x + sgn * 0.006, y, z, 0.012, 0.086, 0.086, 0xe6e6e0);
         b.box(x + sgn * 0.013, y + 0.014, z, 0.004, 0.02, 0.012, 0x1a1c1f);
@@ -514,10 +557,12 @@
     socket(-20.8, 0.35, -1.2, 'x', 1); socket(-20.8, 0.35, 3.4, 'x', 1);
     socket(20.8, 0.35, 6.8, 'x', -1); socket(20.8, 0.35, -5.0, 'x', -1);
     socket(-4.3, 0.35, -9.2, 'z', 1); socket(5.2, 0.35, -9.2, 'z', 1);
-    socket(-9.4, 0.35, -7.0, 'z', -1); socket(13.4, 0.35, -7.0, 'z', -1);
+    socket(-9.4, 0.35, -7.0, 'z', -1); socket(14.4, 0.35, -7.0, 'z', -1);
 
     /* 店灯总开关（收银区西墙） */
-    b.box(-20.785, 1.3, 10.2, 0.02, 0.16, 0.1, 0xe8e8e8);
+    if (!art('sales_master_light_bezel',-20.8,1.3,10.2,Math.PI/2)) {
+      b.box(-20.785, 1.3, 10.2, 0.02, 0.16, 0.1, 0xe8e8e8);
+    }
     var swLed = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.03), new THREE.MeshBasicMaterial({ color: 0x35d07f }));
     swLed.position.set(-20.772, 1.3, 10.2); scene.add(swLed);
     W.switchLed = swLed.material;
@@ -530,6 +575,7 @@
     clock.tex.anisotropy = 8;
     var clockM = plane(0.62, 0.31, clock.tex, {});
     clockM.position.set(-20.788, 2.5, 10.2); clockM.rotation.y = Math.PI / 2; scene.add(clockM);
+    art('checkout_clock_bezel',-20.788,2.5,10.2,Math.PI/2);
     W.clock = clock;
     W.drawClock = function (s) {
       var g = clock.g;
@@ -545,21 +591,30 @@
 
     /* 员工通道：配电箱 + 电闸 + 灭火器 + 急救箱 + 安全出口灯 */
     var brk = M.poi.breaker2;
-    b.box(brk[0], brk[1], -9.17, 0.5, 0.7, 0.12, 0x8a9096, 'paintMetal');
-    b.box(brk[0], brk[1], -9.105, 0.42, 0.6, 0.01, 0x6f757b, 'paintMetal');
-    b.box(brk[0], brk[1] + 0.22, -9.098, 0.14, 0.08, 0.012, 0xffd166);
+    if (!art('corridor_breaker_shell',brk[0],brk[1],-9.17)) {
+      b.box(brk[0], brk[1], -9.17, 0.5, 0.7, 0.12, 0x8a9096, 'paintMetal');
+      b.box(brk[0], brk[1], -9.105, 0.42, 0.6, 0.01, 0x6f757b, 'paintMetal');
+      b.box(brk[0], brk[1] + 0.22, -9.098, 0.14, 0.08, 0.012, 0xffd166);
+    }
     var lever = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.05), new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
     lever.position.set(brk[0], 1.6, -9.08); scene.add(lever);
     W.lever = lever;
     [[-13.2, -9.14], [9.0, -9.14]].forEach(function (p) {
-      b.box(p[0], 0.42, p[1], 0.34, 0.6, 0.16, 0xb02a2a, 'dark');
-      b.quad(p[0], 0.5, p[1] + 0.082, 0.26, 0.13, 'z+', WHITE, 'fire');
-      b.box(p[0], 0.76, p[1], 0.1, 0.08, 0.1, 0x1a1c1f, 'dark');
+      if (!art('corridor_extinguisher',p[0],0.205,-9.1285)) {
+        b.box(p[0], 0.42, p[1], 0.34, 0.6, 0.16, 0xb02a2a, 'dark');
+        b.quad(p[0], 0.5, p[1] + 0.082, 0.26, 0.13, 'z+', WHITE, 'fire');
+        b.box(p[0], 0.76, p[1], 0.1, 0.08, 0.1, 0x1a1c1f, 'dark');
+      }
     });
-    b.box(-2.1, 1.5, -9.17, 0.32, 0.24, 0.06, 0xe8e8e4);
-    b.box(-2.1, 1.5, -9.138, 0.04, 0.14, 0.004, 0xc5281c);
-    b.box(-2.1, 1.5, -9.138, 0.14, 0.04, 0.004, 0xc5281c);
-    b.box(-17.4, 2.74, -6.99, 0.46, 0.2, 0.03, 0x1a1c1f, 'dark');
+    art('corridor_extinguisher',-4.25,0.56,-9.1285);
+    if (!art('corridor_firstaid_case',-2.1,1.5,-9.176)) {
+      b.box(-2.1, 1.5, -9.17, 0.32, 0.24, 0.06, 0xe8e8e4);
+      b.box(-2.1, 1.5, -9.138, 0.04, 0.14, 0.004, 0xc5281c);
+      b.box(-2.1, 1.5, -9.138, 0.14, 0.04, 0.004, 0xc5281c);
+    }
+    if (!art('staff_exit_housing',-17.4,2.74,-7.012)) {
+      b.box(-17.4, 2.74, -6.99, 0.46, 0.2, 0.03, 0x1a1c1f, 'dark');
+    }
     var exitM = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.16),
       new THREE.MeshBasicMaterial({ map: NS.surf.tex.exit(), fog: false }));
     exitM.position.set(-17.4, 2.74, -7.012); exitM.rotation.y = Math.PI; scene.add(exitM);
@@ -572,11 +627,13 @@
     /*  收银台                                                             */
     /* ------------------------------------------------------------------ */
     function smallRegister(r) {
-      b.box(r.x, 0.52, r.z, r.w, 1.04, r.d, 0x4a515c, 'lam');
-      b.box(r.x, 1.06, r.z, r.w + 0.1, 0.04, r.d + 0.1, 0xd6d9dc, 'metal');
-      b.box(r.x, 0.55, r.z + r.d / 2 + 0.005, r.w - 0.1, 0.7, 0.02, BLUE);
-      b.box(r.x + 0.5, 1.18, r.z + 0.08, 0.46, 0.2, 0.36, 0x24272c, 'dark');
-      b.box(r.x + 0.5, 1.4, r.z + 0.14, 0.44, 0.3, 0.06, 0x24272c, 'dark');
+      if (!art('checkout_lane_220',r.x,0,r.z)) {
+        b.box(r.x, 0.52, r.z, r.w, 1.04, r.d, 0x4a515c, 'lam');
+        b.box(r.x, 1.06, r.z, r.w + 0.1, 0.04, r.d + 0.1, 0xd6d9dc, 'metal');
+        b.box(r.x, 0.55, r.z + r.d / 2 + 0.005, r.w - 0.1, 0.7, 0.02, BLUE);
+        b.box(r.x + 0.5, 1.18, r.z + 0.08, 0.46, 0.2, 0.36, 0x24272c, 'dark');
+        b.box(r.x + 0.5, 1.4, r.z + 0.14, 0.44, 0.3, 0.06, 0x24272c, 'dark');
+      }
       contact(r.x, r.z, r.w + 0.3, r.d + 0.3);
     }
     M.registers.forEach(function (r) {
@@ -595,23 +652,34 @@
       b.box(x, 0.99, z - 0.37, 0.92, 0.1, 0.06, 0x6a717c, 'paintMetal');
       contact(x, z, 2.5, 1.1);
       /* 收银机 */
-      b.box(x + 0.7, 1.18, z + 0.08, 0.52, 0.2, 0.4, 0x24272c, 'dark');
-      b.box(x + 0.7, 1.42, z + 0.14, 0.5, 0.34, 0.06, 0x24272c, 'dark');
-      b.box(x + 0.48, 1.1, z - 0.14, 0.14, 0.04, 0.14, 0x3a3e45, 'dark');
-      b.box(x + 0.48, 1.16, z - 0.14, 0.05, 0.1, 0.05, 0x3a3e45, 'dark');
+      if (!art('checkout_pos',x+0.7,1.42,z+0.105)) {
+        b.box(x + 0.7, 1.18, z + 0.08, 0.52, 0.2, 0.4, 0x24272c, 'dark');
+        b.box(x + 0.7, 1.42, z + 0.14, 0.5, 0.34, 0.06, 0x24272c, 'dark');
+        b.box(x + 0.48, 1.1, z - 0.14, 0.14, 0.04, 0.14, 0x3a3e45, 'dark');
+        b.box(x + 0.48, 1.16, z - 0.14, 0.05, 0.1, 0.05, 0x3a3e45, 'dark');
+      }
       /* 监控显示器 */
-      b.box(x - 0.5, 1.14, z + 0.12, 0.24, 0.12, 0.2, 0x24272c, 'dark');
-      b.box(x - 0.5, 1.42, z + 0.14, 0.66, 0.44, 0.06, 0x1c1f24, 'dark');
+      if (!art('checkout_cctv_casing',x-0.5,1.42,z+0.105)) {
+        b.box(x - 0.5, 1.14, z + 0.12, 0.24, 0.12, 0.2, 0x24272c, 'dark');
+        b.box(x - 0.5, 1.42, z + 0.14, 0.66, 0.44, 0.06, 0x1c1f24, 'dark');
+      }
       /* 收音机 */
-      b.box(x - 1.0, 1.17, z + 0.06, 0.38, 0.18, 0.16, 0x4a382e, 'lam');
-      b.box(x - 1.0, 1.18, z - 0.025, 0.3, 0.1, 0.01, 0x1a1512, 'dark');
-      b.box(x - 0.86, 1.2, z - 0.03, 0.09, 0.09, 0.02, 0x8c8c8c, 'metal');
+      if (!art('checkout_counter_radio',x-1,1.08,z+0.06)) {
+        b.box(x - 1.0, 1.17, z + 0.06, 0.38, 0.18, 0.16, 0x4a382e, 'lam');
+        b.box(x - 1.0, 1.18, z - 0.025, 0.3, 0.1, 0.01, 0x1a1512, 'dark');
+        b.box(x - 0.86, 1.2, z - 0.03, 0.09, 0.09, 0.02, 0x8c8c8c, 'metal');
+      }
       /* 小票机 */
-      b.box(x + 1.02, 1.15, z + 0.02, 0.24, 0.14, 0.28, 0x34373d, 'dark');
-      b.box(x + 1.02, 1.225, z + 0.02, 0.16, 0.012, 0.06, 0x0c0d0e, 'dark');
+      if (!art('checkout_receipt_printer',x+1.02,1.08,z+0.02)) {
+        b.box(x + 1.02, 1.15, z + 0.02, 0.24, 0.14, 0.28, 0x34373d, 'dark');
+        b.box(x + 1.02, 1.225, z + 0.02, 0.16, 0.012, 0.06, 0x0c0d0e, 'dark');
+      }
       /* 柜台前的小货架：口香糖、电池、打火机 */
+      var impulse=art('checkout_impulse_trays',x,1.08,z);
       [0, 1, 2].forEach(function (t) {
-        b.box(x, 1.1 + t * 0.07, z + 0.3 - t * 0.04, 0.9, 0.02, 0.12, 0xd9dbde, 'metal');
+        if (!impulse) {
+          b.box(x, 1.1 + t * 0.07, z + 0.3 - t * 0.04, 0.9, 0.02, 0.12, 0xd9dbde, 'metal');
+        }
         for (var gx = x - 0.38; gx < x + 0.42; gx += 0.1) {
           if (Math.random() < 0.12) continue;
           b.box(gx, 1.15 + t * 0.07, z + 0.3 - t * 0.04, 0.08, 0.08, 0.06, tint(), 'prod');
@@ -699,26 +767,35 @@
     /* ------------------------------------------------------------------ */
     (function () {
       var sd = M.serviceDesk, x = sd.x, z = sd.z, w = sd.w, d = sd.d;
-      b.box(x - w / 2 + 0.2, 0.52, z, 0.4, 1.04, d, 0x4a515c, 'lam');
-      b.box(x + w / 2 - 0.2, 0.52, z, 0.4, 1.04, d, 0x4a515c, 'lam');
-      b.box(x, 0.55, z - d / 2 + 0.05, w, 1.04, 0.04, 0x4a515c, 'lam');
-      b.box(x, 1.06, z, w, 0.04, d + 0.1, 0xd6d9dc, 'metal');
-      b.box(x, 0.62, z - d / 2 + 0.028, w - 0.9, 0.5, 0.02, BLUE);
+      if (!art('service_counter_cabinet',x,0,z)) {
+        b.box(x - w / 2 + 0.2, 0.52, z, 0.4, 1.04, d, 0x4a515c, 'lam');
+        b.box(x + w / 2 - 0.2, 0.52, z, 0.4, 1.04, d, 0x4a515c, 'lam');
+        b.box(x, 0.55, z - d / 2 + 0.05, w, 1.04, 0.04, 0x4a515c, 'lam');
+        b.box(x, 1.06, z, w, 0.04, d + 0.1, 0xd6d9dc, 'metal');
+        b.box(x, 0.62, z - d / 2 + 0.028, w - 0.9, 0.5, 0.02, BLUE);
+      }
       contact(x, z, w + 0.3, d + 0.3);
       /* 微波炉：炉门朝店员侧（南） */
       var mx = x - 1.4, mz = z;
-      b.box(mx, 1.25, mz, 0.52, 0.32, 0.38, 0x24272c, 'dark');
+      if (!art('service_microwave_shell',mx,1.09,mz)) {
+        b.box(mx, 1.25, mz, 0.52, 0.32, 0.38, 0x24272c, 'dark');
+      }
       var mwPivot = new THREE.Group(); mwPivot.position.set(mx + 0.26, 1.25, mz + 0.19);
-      var mwDoor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.03), NS.lam({ color: 0x2f3339 }));
-      mwDoor.position.set(-0.17, 0, 0); mwPivot.add(mwDoor); scene.add(mwPivot);
+      if (!mount(mwPivot,'service_microwave_door')) {
+        var mwDoor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.03), NS.lam({ color: 0x2f3339 }));
+        mwDoor.position.set(-0.17, 0, 0); mwPivot.add(mwDoor);
+      }
+        scene.add(mwPivot);
       var mwGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.2), new THREE.MeshBasicMaterial({ color: 0x0a0a0a }));
       mwGlow.position.set(mx, 1.25, mz + 0.195); scene.add(mwGlow);
       W.micro = { pivot: mwPivot, open: false, a: 0 };
       W.microGlow = mwGlow.material;
       /* 关东煮：实拍 6 格高汤食材贴图覆在锅顶 */
       var ox = x - 0.4;
-      b.box(ox, 1.2, mz, 0.5, 0.24, 0.36, 0x9aa0a6, 'metal');
-      b.box(ox, 1.31, mz, 0.46, 0.03, 0.34, 0x2a1a12, 'dark');
+      if (!art('service_oden_warmer',ox,1.08,mz)) {
+        b.box(ox, 1.2, mz, 0.5, 0.24, 0.36, 0x9aa0a6, 'metal');
+        b.box(ox, 1.31, mz, 0.46, 0.03, 0.34, 0x2a1a12, 'dark');
+      }
       var odenMat = NS.lam({ color: 0x5c3a22, specular: 0x3a3228, shininess: 36 });
       var odenSoup = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.34), odenMat);
       odenSoup.rotation.x = -Math.PI / 2;
@@ -729,14 +806,19 @@
         odenMat.needsUpdate = true;
       });
       var lidPivot = new THREE.Group(); lidPivot.position.set(ox - 0.18, 1.33, mz);
-      var lid = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.34), NS.lam({ color: 0x9aa0a6 }));
-      lid.position.set(0.18, 0, 0); lidPivot.add(lid); scene.add(lidPivot);
+      if (!mount(lidPivot,'service_oden_lid')) {
+        var lid = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.34), NS.lam({ color: 0x9aa0a6 }));
+        lid.position.set(0.18, 0, 0); lidPivot.add(lid);
+      }
+        scene.add(lidPivot);
       W.odenLid = lidPivot;
       /* 服务台上的宣传立牌 */
       var promo = plane(1.3, 0.5, signTex(520, 200, '#f4f1e6', '#1e6fd9',
         [['服务台 · 失物招领', 700, 44], ['兑换棍母辣条 · 代收快递', 400, 28]]), { lit: true });
       promo.position.set(x + 1.0, 1.42, z - 0.1); scene.add(promo);
-      b.box(x + 1.0, 1.14, z - 0.12, 1.34, 0.06, 0.04, 0x2b2f36, 'dark');
+      if (!art('lost_and_found_cradle',x+1,1.08,z-0.1)) {
+        b.box(x + 1.0, 1.14, z - 0.12, 1.34, 0.06, 0.04, 0x2b2f36, 'dark');
+      }
     })();
 
     /* ------------------------------------------------------------------ */
@@ -747,39 +829,51 @@
       var x = g.x, z0 = g.z0, z1 = g.z1, len = z1 - z0, zc = (z0 + z1) / 2;
       gaps = gaps || [];
       var hole = gaps.filter(function (q) { return q.kind === 'hole'; })[0];
-      function blocked(sx, z, w) {
+      function blocked(sx, z, w, y) {
         for (var i = 0; i < gaps.length; i++) {
           var q = gaps[i];
+          if (q.kind === 'slot' && Math.abs(y - 0.62) > 0.04) continue;
           if (q.kind === 'hole') { if (z > q.z0 - 0.1 && z + w < q.z1 + 0.1) return true; }
           else if (q.side === sx && z + w > q.z0 - 0.04 && z < q.z1 + 0.04) return true;
         }
         return false;
       }
-      b.box(x, 0.075, zc, 1.0, 0.15, len, 0x33373d, 'dark');
-      if (hole) {
-        b.box(x, 0.95, (z0 + hole.z0) / 2, 0.04, 1.7, hole.z0 - z0, 0xd0d3d6, 'metal');
-        b.box(x, 0.95, (hole.z1 + z1) / 2, 0.04, 1.7, z1 - hole.z1, 0xd0d3d6, 'metal');
-      } else b.box(x, 0.95, zc, 0.04, 1.7, len, 0xd0d3d6, 'metal');
-      b.box(x, 1.82, zc, 1.0, 0.04, len, 0x33373d, 'dark');
+      var metal=!hole && art('gondola_360',x,0,zc,0,[1,1,len/3.612]);
+      if (!metal) {
+        b.box(x, 0.075, zc, 1.0, 0.15, len, 0x33373d, 'dark');
+        if (hole) {
+          b.box(x, 0.95, (z0 + hole.z0) / 2, 0.04, 1.7, hole.z0 - z0, 0xd0d3d6, 'metal');
+          b.box(x, 0.95, (hole.z1 + z1) / 2, 0.04, 1.7, z1 - hole.z1, 0xd0d3d6, 'metal');
+        } else b.box(x, 0.95, zc, 0.04, 1.7, len, 0xd0d3d6, 'metal');
+        b.box(x, 1.82, zc, 1.0, 0.04, len, 0x33373d, 'dark');
+      }
       [0.2, 0.62, 1.04, 1.46].forEach(function (y) {
         [-1, 1].forEach(function (sx) {
-          if (hole) {
-            b.box(x + sx * 0.26, y, (z0 + hole.z0) / 2, 0.46, 0.03, hole.z0 - z0, 0xdadde0, 'metal');
-            b.box(x + sx * 0.26, y, (hole.z1 + z1) / 2, 0.46, 0.03, z1 - hole.z1, 0xdadde0, 'metal');
-          } else b.box(x + sx * 0.26, y, zc, 0.46, 0.03, len, 0xdadde0, 'metal');
-          b.quad(x + sx * 0.492, y, zc, len, 0.045, sx > 0 ? 'x+' : 'x-', WHITE, 'tag', [0, 0, len / 0.24, 1]);
+          if (!metal) {
+            if (hole) {
+              b.box(x + sx * 0.26, y, (z0 + hole.z0) / 2, 0.46, 0.03, hole.z0 - z0, 0xdadde0, 'metal');
+              b.box(x + sx * 0.26, y, (hole.z1 + z1) / 2, 0.46, 0.03, z1 - hole.z1, 0xdadde0, 'metal');
+            } else b.box(x + sx * 0.26, y, zc, 0.46, 0.03, len, 0xdadde0, 'metal');
+            b.quad(x + sx * 0.492, y, zc, len, 0.045, sx > 0 ? 'x+' : 'x-', WHITE, 'tag', [0, 0, len / 0.24, 1]);
+          }
+          var faced=false;
           for (var z = z0 + 0.1; z < z1 - 0.12;) {
             var w = 0.2 + Math.random() * 0.14, h = 0.12 + Math.random() * 0.17, d = 0.24 + Math.random() * 0.1;
             if (z + w > z1 - 0.06) break;
-            if (!blocked(sx, z, w) && Math.random() > 0.06) {
-              b.box(x + sx * (0.49 - d / 2 - 0.02), y + 0.015 + h / 2, z + w / 2, d, h, w, tint(), 'prod');
+            if (!blocked(sx, z, w, y) && Math.random() > 0.06) {
+              var kind=g.dept==='household' ? (y>1?'soft_tissues':'laundry_liquid') :
+                'shelf_products_06#'+['can_330','pet_500','milk_gable_250','cup_noodles_105','pouch_rice_crackers_065','yoghurt_cup_120'][Math.abs(Math.floor(x*5+y*7+z))%6];
+              if(!faced&&y>0.4&&w>0.225&&art(kind,x+sx*0.31,y+0.015,z+w/2,sx*Math.PI/2))faced=true;
+              else b.box(x + sx * (0.49 - d / 2 - 0.02), y + 0.015 + h / 2, z + w / 2, d, h, w, tint(), 'prod');
             }
             z += w + 0.02 + Math.random() * 0.03;
           }
         });
       });
-      b.box(x, 0.95, z0 - 0.02, 1.0, 1.8, 0.04, BLUE);
-      b.box(x, 0.95, z1 + 0.02, 1.0, 1.8, 0.04, BLUE);
+      if (!metal) {
+        b.box(x, 0.95, z0 - 0.02, 1.0, 1.8, 0.04, BLUE);
+        b.box(x, 0.95, z1 + 0.02, 1.0, 1.8, 0.04, BLUE);
+      }
       contact(x, zc, 1.5, len + 0.5);
     }
     var GONDOLA_GAPS = {
@@ -794,7 +888,7 @@
       })[0];
       if (!g) return;
       (GONDOLA_GAPS[g.id] || (GONDOLA_GAPS[g.id] = [])).push({
-        kind: 'slot', side: s.item[0] < g.x ? -1 : 1, z0: s.item[2] - 0.16, z1: s.item[2] + 0.16
+        kind: 'slot', side: s.item[0] < g.x ? -1 : 1, z0: s.item[2] - 0.115, z1: s.item[2] + 0.115
       });
     });
     M.gondolas.forEach(function (g) { gondola(g, GONDOLA_GAPS[g.id]); });
@@ -815,24 +909,26 @@
 
     /* 促销堆头：stack = 纸箱堆，tower = 四柱展示架（躲藏点 promoTower 在 p3） */
     M.promos.forEach(function (p) {
-      if (p.kind === 'stack') {
-        b.box(p.x, 0.07, p.z, p.w, 0.14, p.d, 0xb89a6a, 'pallet');
-        [[-0.26, 0.36, -0.2], [0.26, 0.36, -0.2], [-0.26, 0.36, 0.2], [0.26, 0.36, 0.2],
-         [-0.13, 0.84, -0.1], [0.13, 0.84, 0.1], [0, 1.3, 0]].forEach(function (q) {
-          b.box(p.x + q[0], q[1], p.z + q[2], 0.46, 0.44, 0.36, tint(), 'card');
-        });
-        b.box(p.x, 1.62, p.z, 0.5, 0.2, 0.06, 0xd7263d);
-      } else {
-        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) {
-          b.box(p.x + c[0] * (p.w / 2 - 0.05), 0.8, p.z + c[1] * (p.d / 2 - 0.05), 0.06, 1.6, 0.06, 0x33373d, 'dark');
-        });
-        b.box(p.x, 1.62, p.z, p.w, 0.06, p.d, 0x33373d, 'dark');
-        b.box(p.x, 0.12, p.z, p.w, 0.06, p.d, 0x33373d, 'dark');
-        /* 东面敞开（朝出口），其余三面码货 */
-        b.box(p.x - p.w / 2 + 0.12, 0.85, p.z, 0.2, 1.4, p.d - 0.2, tint(), 'prod');
-        b.box(p.x, 0.85, p.z - p.d / 2 + 0.12, p.w - 0.2, 1.4, 0.2, tint(), 'prod');
-        b.box(p.x, 0.85, p.z + p.d / 2 - 0.12, p.w - 0.2, 1.4, 0.2, tint(), 'prod');
-        b.box(p.x, 1.72, p.z, 0.7, 0.22, 0.06, 0xd7263d);
+      if (!art(p.kind==='stack'?'promo_pallet':'promo_tower',p.x,0,p.z)) {
+        if (p.kind === 'stack') {
+          b.box(p.x, 0.07, p.z, p.w, 0.14, p.d, 0xb89a6a, 'pallet');
+          [[-0.26, 0.36, -0.2], [0.26, 0.36, -0.2], [-0.26, 0.36, 0.2], [0.26, 0.36, 0.2],
+           [-0.13, 0.84, -0.1], [0.13, 0.84, 0.1], [0, 1.3, 0]].forEach(function (q) {
+            b.box(p.x + q[0], q[1], p.z + q[2], 0.46, 0.44, 0.36, tint(), 'card');
+          });
+          b.box(p.x, 1.62, p.z, 0.5, 0.2, 0.06, 0xd7263d);
+        } else {
+          [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) {
+            b.box(p.x + c[0] * (p.w / 2 - 0.05), 0.8, p.z + c[1] * (p.d / 2 - 0.05), 0.06, 1.6, 0.06, 0x33373d, 'dark');
+          });
+          b.box(p.x, 1.62, p.z, p.w, 0.06, p.d, 0x33373d, 'dark');
+          b.box(p.x, 0.12, p.z, p.w, 0.06, p.d, 0x33373d, 'dark');
+          /* 东面敞开（朝出口），其余三面码货 */
+          b.box(p.x - p.w / 2 + 0.12, 0.85, p.z, 0.2, 1.4, p.d - 0.2, tint(), 'prod');
+          b.box(p.x, 0.85, p.z - p.d / 2 + 0.12, p.w - 0.2, 1.4, 0.2, tint(), 'prod');
+          b.box(p.x, 0.85, p.z + p.d / 2 - 0.12, p.w - 0.2, 1.4, 0.2, tint(), 'prod');
+          b.box(p.x, 1.72, p.z, 0.7, 0.22, 0.06, 0xd7263d);
+        }
       }
       contact(p.x, p.z, p.w + 0.3, p.d + 0.3);
     });
@@ -846,13 +942,20 @@
     W.fridgeDoors = [];
     M.coolers.forEach(function (c, ci) {
       var w = c.x1 - c.x0, cx = (c.x0 + c.x1) / 2, zf = c.z + c.depth / 2, zb = c.z - c.depth / 2;
-      b.box(cx, 1.2, zb + 0.1, w, 2.0, 0.2, 0x1b1e23, 'dark');
-      b.box(cx, 2.32, c.z, w, 0.24, c.depth, BLUE);
-      b.box(cx, 0.1, c.z, w, 0.2, c.depth, 0x2a2d33, 'dark');
-      b.box(c.x0 + 0.05, 1.2, c.z, 0.1, 2.0, c.depth, 0x1b1e23, 'dark');
-      b.box(c.x1 - 0.05, 1.2, c.z, 0.1, 2.0, c.depth, 0x1b1e23, 'dark');
+      var artCooler=c.depth>=1.2 && has('upright_chiller_620') && NS.models.parts('upright_chiller_620').length===5;
+      var scaleX=w/6.2;
+      if(artCooler)art(ci===0||ci===2?'upright_chiller_620#body':'upright_chiller_620',cx,0,c.z,0,[scaleX,1,1]);
+      if (!artCooler) {
+        b.box(cx, 1.2, zb + 0.1, w, 2.0, 0.2, 0x1b1e23, 'dark');
+        b.box(cx, 2.32, c.z, w, 0.24, c.depth, BLUE);
+        b.box(cx, 0.1, c.z, w, 0.2, c.depth, 0x2a2d33, 'dark');
+        b.box(c.x0 + 0.05, 1.2, c.z, 0.1, 2.0, c.depth, 0x1b1e23, 'dark');
+        b.box(c.x1 - 0.05, 1.2, c.z, 0.1, 2.0, c.depth, 0x1b1e23, 'dark');
+      }
       for (var fy = 0.42; fy < 2.1; fy += 0.42) {
-        b.box(cx, fy, c.z + 0.05, w - 0.2, 0.02, c.depth - 0.3, 0xd3d9de, 'metal');
+        if (!artCooler) {
+          b.box(cx, fy, c.z + 0.05, w - 0.2, 0.02, c.depth - 0.3, 0xd3d9de, 'metal');
+        }
         for (var bx = c.x0 + 0.25; bx < c.x1 - 0.15; bx += 0.22) {
           if (Math.random() < 0.1) continue;
           var bc = tint();
@@ -866,15 +969,19 @@
       var doors = ci === 0 || ci === 2 ? 4 : 0;
       if (doors) {
         var dw = w / doors;
-        for (var i = 0; i <= doors; i++) b.box(c.x0 + i * dw, 1.2, zf - 0.03, 0.06, 2.0, 0.06, 0x33373d, 'dark');
+        if (!artCooler) {
+          for (var i = 0; i <= doors; i++) b.box(c.x0 + i * dw, 1.2, zf - 0.03, 0.06, 2.0, 0.06, 0x33373d, 'dark');
+        }
         for (var k = 0; k < doors; k++) {
           var px = c.x0 + k * dw;
           var pv = new THREE.Group(); pv.position.set(px + 0.03, 1.2, zf - 0.03);
-          var gl = new THREE.Mesh(new THREE.PlaneGeometry(dw - 0.06, 1.95),
-            new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide }));
-          gl.position.set((dw - 0.06) / 2, 0, 0); pv.add(gl);
-          var hd = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.5, 0.05), NS.lam({ color: 0x9aa0a6 }));
-          hd.position.set(dw - 0.1, 0, 0.03); pv.add(hd);
+          if (!artCooler || !mount(pv,'upright_chiller_620#chill_door_0'+(k+1),0,0,0,0,[scaleX,1,1])) {
+            var gl = new THREE.Mesh(new THREE.PlaneGeometry(dw - 0.06, 1.95),
+              new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide }));
+            gl.position.set((dw - 0.06) / 2, 0, 0); pv.add(gl);
+            var hd = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.5, 0.05), NS.lam({ color: 0x9aa0a6 }));
+            hd.position.set(dw - 0.1, 0, 0.03); pv.add(hd);
+          }
           scene.add(pv);
           var d = { pivot: pv, open: false, a: 0, x: px + dw / 2, z: zf, active: k % 2 === 0, fog: null };
           if (d.active) {
@@ -885,7 +992,7 @@
           }
           W.fridgeDoors.push(d);
         }
-      } else {
+      } else if (!artCooler) {
         for (var j = 1; j < 4; j++) b.box(c.x0 + j * w / 4, 1.2, zf - 0.03, 0.06, 2.0, 0.06, 0x33373d, 'dark');
         var sg = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.1, 1.95),
           new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.11, depthWrite: false, side: THREE.DoubleSide }));
@@ -897,24 +1004,32 @@
     W.fridgeLabels.traverse(function (m) { if (m.isMesh) m.receiveShadow = true; });
     scene.add(W.fridgeLabels);
     /* 两台冷藏柜之间的夹缝（躲藏点 coolerGap）加个顶棚 */
-    b.box(-8.4, 2.32, -6.2, 0.8, 0.24, 1.2, BLUE);
-    b.box(-8.4, 0.05, -6.2, 0.8, 0.1, 1.2, 0x2a2d33, 'dark');
+    if (!art('coolergap_canopy_base',-8.4,0,-6.2)) {
+      b.box(-8.4, 2.32, -6.2, 0.8, 0.24, 1.2, BLUE);
+      b.box(-8.4, 0.05, -6.2, 0.8, 0.1, 1.2, 0x2a2d33, 'dark');
+    }
 
     M.freezers.forEach(function (f) {
-      b.box(f.x, 0.44, f.z, f.w, 0.88, f.d - 0.3, 0xdfe4e8, 'metal');
-      b.box(f.x, 0.9, f.z, f.w - 0.06, 0.06, f.d - 0.38, 0xbfe0f5, 'gloss');
-      b.box(f.x, 0.05, f.z, f.w - 0.04, 0.1, f.d - 0.28, 0x24272c, 'dark');
-      b.box(f.x, 0.5, f.z + f.d / 2 - 0.145, f.w - 0.1, 0.3, 0.01, BLUE);
-      b.box(f.x, 0.5, f.z - f.d / 2 + 0.145, f.w - 0.1, 0.3, 0.01, BLUE);
+      if (!art('island_freezer_320',f.x,0,f.z,0,[f.w/3.202,0.93,1])) {
+        b.box(f.x, 0.44, f.z, f.w, 0.88, f.d - 0.3, 0xdfe4e8, 'metal');
+        b.box(f.x, 0.9, f.z, f.w - 0.06, 0.06, f.d - 0.38, 0xbfe0f5, 'gloss');
+        b.box(f.x, 0.05, f.z, f.w - 0.04, 0.1, f.d - 0.28, 0x24272c, 'dark');
+        b.box(f.x, 0.5, f.z + f.d / 2 - 0.145, f.w - 0.1, 0.3, 0.01, BLUE);
+        b.box(f.x, 0.5, f.z - f.d / 2 + 0.145, f.w - 0.1, 0.3, 0.01, BLUE);
+      }
       contact(f.x, f.z, f.w + 0.3, f.d + 0.3);
     });
     /* 冷库门（装饰，常闭）：躲藏点 freezer 就在它和东墙之间的凹位里 */
-    b.box(20.1, 1.1, -6.72, 1.2, 2.2, 0.1, 0xc9d2d8, 'metal');
-    b.box(20.1, 1.1, -6.66, 0.03, 0.3, 0.06, 0x9aa0a6, 'metal');
-    b.box(20.1, 1.55, -6.665, 0.34, 0.34, 0.02, 0x0a0f14, 'dark');
-    b.box(19.52, 1.15, -5.9, 0.06, 2.3, 1.6, 0x8a9096, 'paintMetal');
-    b.box(20.68, 1.15, -5.9, 0.06, 2.3, 1.6, 0x8a9096, 'paintMetal');
-    b.box(20.1, 2.33, -5.9, 1.3, 0.06, 1.7, 0x8a9096, 'paintMetal');
+    if (!art('coldroom_door',20.1,0,-6.72)) {
+      b.box(20.1, 1.1, -6.72, 1.2, 2.2, 0.1, 0xc9d2d8, 'metal');
+      b.box(20.1, 1.1, -6.66, 0.03, 0.3, 0.06, 0x9aa0a6, 'metal');
+      b.box(20.1, 1.55, -6.665, 0.34, 0.34, 0.02, 0x0a0f14, 'dark');
+    }
+    if (!art('coldroom_alcove',20.1,0,-5.9)) {
+      b.box(19.52, 1.15, -5.9, 0.06, 2.3, 1.6, 0x8a9096, 'paintMetal');
+      b.box(20.68, 1.15, -5.9, 0.06, 2.3, 1.6, 0x8a9096, 'paintMetal');
+      b.box(20.1, 2.33, -5.9, 1.3, 0.06, 1.7, 0x8a9096, 'paintMetal');
+    }
 
     /* 生鲜台上要给电子秤和可拿取商品让出位置 */
     var RESERVED = M.shelves.map(function (s) { return s.item; }).concat([M.poi.freshScale]);
@@ -925,24 +1040,30 @@
       return false;
     }
     M.produce.forEach(function (p) {
-      b.box(p.x, 0.42, p.z, p.w, 0.84, p.d, 0x3d4249, 'dark');
-      b.box(p.x, 0.86, p.z, p.w + 0.04, 0.04, p.d + 0.04, 0xd6d9dc, 'metal');
-      b.box(p.x, 0.06, p.z, p.w - 0.06, 0.12, p.d - 0.06, 0x24272c, 'dark');
-      b.box(p.x, 0.5, p.z + p.d / 2 + 0.005, p.w - 0.1, 0.5, 0.01, BLUE);
-      b.box(p.x, 0.5, p.z - p.d / 2 - 0.005, p.w - 0.1, 0.5, 0.01, BLUE);
+      if (!art('produce_island_counter',p.x,0,p.z)) {
+        b.box(p.x, 0.42, p.z, p.w, 0.84, p.d, 0x3d4249, 'dark');
+        b.box(p.x, 0.86, p.z, p.w + 0.04, 0.04, p.d + 0.04, 0xd6d9dc, 'metal');
+        b.box(p.x, 0.06, p.z, p.w - 0.06, 0.12, p.d - 0.06, 0x24272c, 'dark');
+        b.box(p.x, 0.5, p.z + p.d / 2 + 0.005, p.w - 0.1, 0.5, 0.01, BLUE);
+        b.box(p.x, 0.5, p.z - p.d / 2 - 0.005, p.w - 0.1, 0.5, 0.01, BLUE);
+      }
       var fruit = p.kind === 'fruit' ? 0xb3261e : 0x3f8f3a;
       for (var ix = 0; ix < 7; ix++) for (var iz = 0; iz < 3; iz++) {
         var fx = p.x - p.w / 2 + 0.3 + ix * 0.43, fz = p.z - p.d / 2 + 0.28 + iz * 0.42;
         if (Math.random() < 0.12 || taken(fx, fz)) continue;
-        b.box(fx, 0.93, fz, 0.32, 0.1, 0.32, Math.random() < 0.3 ? 0xe8a33a : fruit, 'lam');
+        if (!art(ix===3&&iz===0?'produce_tray_empty':p.kind==='fruit'?'produce_tray_apples':'produce_tray_greens',fx,0.88,fz,(ix+iz)%4*Math.PI/2)) {
+          b.box(fx, 0.93, fz, 0.32, 0.1, 0.32, Math.random() < 0.3 ? 0xe8a33a : fruit, 'lam');
+        }
       }
       contact(p.x, p.z, p.w + 0.3, p.d + 0.3);
     });
     /* 电子秤 */
     var fs = M.poi.freshScale;
-    b.box(fs[0], 0.92, fs[2], 0.26, 0.04, 0.22, 0x9aa0a6, 'metal');
-    b.box(fs[0], 0.96, fs[2], 0.2, 0.06, 0.18, 0x3a3e45, 'dark');
-    b.box(fs[0], 1.06, fs[2] - 0.12, 0.22, 0.2, 0.03, 0x24272c, 'dark');
+    if (!art('fresh_counter_scale',fs[0],0.88,fs[2],Math.PI)) {
+      b.box(fs[0], 0.92, fs[2], 0.26, 0.04, 0.22, 0x9aa0a6, 'metal');
+      b.box(fs[0], 0.96, fs[2], 0.2, 0.06, 0.18, 0x3a3e45, 'dark');
+      b.box(fs[0], 1.06, fs[2] - 0.12, 0.22, 0.2, 0.03, 0x24272c, 'dark');
+    }
 
     /* ------------------------------------------------------------------ */
     /*  躲藏用的小围挡：货筐堆 / 托盘围挡                                     */
@@ -956,16 +1077,18 @@
       if (!s) return;
       var r = s.rect, cx = (r[0] + r[2]) / 2, cz = (r[1] + r[3]) / 2, w = r[2] - r[0], d = r[3] - r[1];
       var wall = 0.05, hgt = 1.15;
-      b.box(cx, hgt, cz, w + 0.04, 0.05, d + 0.04, 0x3a3f45, 'dark');
-      if (face !== 'x+') b.box(r[2] - wall / 2, hgt / 2, cz, wall, hgt, d, 0x2f6f4a, 'lam');
-      if (face !== 'x-') b.box(r[0] + wall / 2, hgt / 2, cz, wall, hgt, d, 0x2f6f4a, 'lam');
-      if (face !== 'z+') b.box(cx, hgt / 2, r[3] - wall / 2, w, hgt, wall, 0x3a7f58, 'lam');
-      if (face !== 'z-') b.box(cx, hgt / 2, r[1] + wall / 2, w, hgt, wall, 0x3a7f58, 'lam');
-      /* 开口一侧码一排矮箱，探头刚好从上面看出去 */
-      var lx = face === 'x+' ? r[2] - 0.12 : face === 'x-' ? r[0] + 0.12 : cx;
-      var lz = face === 'z+' ? r[3] - 0.12 : face === 'z-' ? r[1] + 0.12 : cz;
-      var lw = face === 'x+' || face === 'x-' ? 0.2 : w - 0.12, ld = face === 'x+' || face === 'x-' ? d - 0.12 : 0.2;
-      b.box(lx, 0.2, lz, lw, 0.4, ld, tint(), 'card');
+      if (sp.id!=='produceBin' || !art('fresh_produce_hide_crates',cx,0,cz)) {
+        b.box(cx, hgt, cz, w + 0.04, 0.05, d + 0.04, 0x3a3f45, 'dark');
+        if (face !== 'x+') b.box(r[2] - wall / 2, hgt / 2, cz, wall, hgt, d, 0x2f6f4a, 'lam');
+        if (face !== 'x-') b.box(r[0] + wall / 2, hgt / 2, cz, wall, hgt, d, 0x2f6f4a, 'lam');
+        if (face !== 'z+') b.box(cx, hgt / 2, r[3] - wall / 2, w, hgt, wall, 0x3a7f58, 'lam');
+        if (face !== 'z-') b.box(cx, hgt / 2, r[1] + wall / 2, w, hgt, wall, 0x3a7f58, 'lam');
+        /* 开口一侧码一排矮箱，探头刚好从上面看出去 */
+        var lx = face === 'x+' ? r[2] - 0.12 : face === 'x-' ? r[0] + 0.12 : cx;
+        var lz = face === 'z+' ? r[3] - 0.12 : face === 'z-' ? r[1] + 0.12 : cz;
+        var lw = face === 'x+' || face === 'x-' ? 0.2 : w - 0.12, ld = face === 'x+' || face === 'x-' ? d - 0.12 : 0.2;
+        b.box(lx, 0.2, lz, lw, 0.4, ld, tint(), 'card');
+      }
       contact(cx, cz, w + 0.4, d + 0.4);
     }
     var NOOK_FACE = { produceBin: 'z-', dockPallet: 'z+' };
@@ -977,33 +1100,43 @@
     /*  67餐厅：6 张餐桌（t5 是四腿桌，躲藏点 diningBooth 在桌下）              */
     /* ------------------------------------------------------------------ */
     M.tables.forEach(function (t) {
-      b.box(t.x, 0.74, t.z, t.w, 0.05, t.d, 0xd9d2c0, 'lam');
-      if (t.id === 't5') {
-        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) {
-          b.box(t.x + c[0] * (t.w / 2 - 0.08), 0.36, t.z + c[1] * (t.d / 2 - 0.08), 0.07, 0.72, 0.07, 0x3a3f45, 'dark');
-        });
-      } else {
-        b.box(t.x, 0.36, t.z, 0.16, 0.72, 0.16, 0x3a3f45, 'dark');
-        b.box(t.x, 0.03, t.z, 0.6, 0.06, 0.6, 0x2b2f36, 'dark');
+      if (!art(t.id==='t5'?'dining_hide_table':'dining_pedestal',t.x,0,t.z)) {
+        b.box(t.x, 0.74, t.z, t.w, 0.05, t.d, 0xd9d2c0, 'lam');
+        if (t.id === 't5') {
+          [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) {
+            b.box(t.x + c[0] * (t.w / 2 - 0.08), 0.36, t.z + c[1] * (t.d / 2 - 0.08), 0.07, 0.72, 0.07, 0x3a3f45, 'dark');
+          });
+        } else {
+          b.box(t.x, 0.36, t.z, 0.16, 0.72, 0.16, 0x3a3f45, 'dark');
+          b.box(t.x, 0.03, t.z, 0.6, 0.06, 0.6, 0x2b2f36, 'dark');
+        }
       }
-      [0, 1, 2, 3].forEach(function (i) {
-        b.box(t.x + (i % 2 ? 0.22 : -0.22), 0.79, t.z + (i < 2 ? 0.22 : -0.22), 0.24, 0.04, 0.24,
-          i === 1 ? 0xb3261e : 0xf1eee4, 'gloss');
-      });
+      if (!art('dining_red_tray',t.x+0.14,0.765,t.z-0.12,t.x*0.1)) {
+        [0, 1, 2, 3].forEach(function (i) {
+          b.box(t.x + (i % 2 ? 0.22 : -0.22), 0.79, t.z + (i < 2 ? 0.22 : -0.22), 0.24, 0.04, 0.24,
+            i === 1 ? 0xb3261e : 0xf1eee4, 'gloss');
+        });
+      }
+      if(t.id!=='t5') art('dining_tube_chair',t.x,0,t.z+(t.z>12?0.71:-0.71),t.z>12?Math.PI:0);
       contact(t.x, t.z, t.w + 0.3, t.d + 0.3);
     });
     /* 餐厅取餐口 + 菜单灯箱 */
-    b.box(19.6, 1.3, 15.7, 2.2, 1.2, 0.16, 0x24272c, 'dark');
+    if (!art('menu_lightbox',19.6,1.3,15.7)) {
+      b.box(19.6, 1.3, 15.7, 2.2, 1.2, 0.16, 0x24272c, 'dark');
+    }
     var menu = plane(2.0, 1.0, signTex(640, 320, '#12233f', '#ffd23a',
       [['67 餐厅', 700, 86], ['巧克力酱拌面 ¥5', 400, 34], ['红肠酱拌面 ¥5', 400, 34]]), { lit: true });
     menu.position.set(19.6, 1.3, 15.61); menu.rotation.y = Math.PI; scene.add(menu);
+    art('takeout_sill',19.6,0.648,15.7);
 
     /* ------------------------------------------------------------------ */
     /*  后仓：托盘货架 / 货堆 / 武器围笼                                      */
     /* ------------------------------------------------------------------ */
     var STEEL = 0x4a5058, STEEL_D = 0x2f343a;
     function palletLoad(xc, y, z, maxH) {
-      b.box(xc, y + 0.07, z, 1.2, 0.14, 1.0, 0xb89a6a, 'pallet');
+      if (!art('backroom_pallet_cartons#pallet_1200',xc,y,z)) {
+        b.box(xc, y + 0.07, z, 1.2, 0.14, 1.0, 0xb89a6a, 'pallet');
+      }
       if (Math.random() < 0.3) {
         var hh = Math.min(maxH, 0.6 + Math.random() * 0.7);
         b.box(xc, y + 0.14 + hh / 2, z, 1.1, hh, 0.92, WHITE, 'wrap');
@@ -1024,25 +1157,27 @@
       var z = r.z, x0 = r.x0, x1 = r.x1, bays = r.bays, dep = r.depth, H = 3.6, i, s;
       var bl = (x1 - x0) / bays;
       var hideBay = hide ? Math.floor((hide.x - x0) / bl) : -1;
-      for (i = 0; i <= bays; i++) {
-        var x = x0 + i * bl;
-        for (s = -1; s <= 1; s += 2) {
-          var zz = z + s * (dep / 2 - 0.045);
-          b.box(x, H / 2, zz, 0.09, H, 0.07, WHITE, 'rackB');
-          b.box(x, 0.006, zz, 0.17, 0.012, 0.15, WHITE, 'rust');
-          b.box(x, 0.17, zz, 0.105, 0.3, 0.085, WHITE, 'rust');
+      if (!art('warehouse_rack_5bay',(x0+x1)/2,0,z)) {
+        for (i = 0; i <= bays; i++) {
+          var x = x0 + i * bl;
+          for (s = -1; s <= 1; s += 2) {
+            var zz = z + s * (dep / 2 - 0.045);
+            b.box(x, H / 2, zz, 0.09, H, 0.07, WHITE, 'rackB');
+            b.box(x, 0.006, zz, 0.17, 0.012, 0.15, WHITE, 'rust');
+            b.box(x, 0.17, zz, 0.105, 0.3, 0.085, WHITE, 'rust');
+          }
+          [0.3, 1.5, 2.7].forEach(function (y) { b.box(x, y, z, 0.035, 0.035, dep - 0.16, WHITE, 'rackB'); });
+          [[0.3, 1.5], [1.5, 2.7]].forEach(function (p, k) {
+            var sg = k % 2 ? -1 : 1;
+            b.beam([x, p[0], z + sg * (dep / 2 - 0.09)], [x, p[1], z - sg * (dep / 2 - 0.09)], 0.03, 0.03, WHITE, 'rackB');
+          });
         }
-        [0.3, 1.5, 2.7].forEach(function (y) { b.box(x, y, z, 0.035, 0.035, dep - 0.16, WHITE, 'rackB'); });
-        [[0.3, 1.5], [1.5, 2.7]].forEach(function (p, k) {
-          var sg = k % 2 ? -1 : 1;
-          b.beam([x, p[0], z + sg * (dep / 2 - 0.09)], [x, p[1], z - sg * (dep / 2 - 0.09)], 0.03, 0.03, WHITE, 'rackB');
+        [1.55, 2.75].forEach(function (y) {
+          for (i = 0; i < bays; i++) for (s = -1; s <= 1; s += 2) {
+            b.box(x0 + (i + 0.5) * bl, y, z + s * (dep / 2 - 0.045), bl - 0.09, 0.12, 0.05, WHITE, 'rackO');
+          }
         });
       }
-      [1.55, 2.75].forEach(function (y) {
-        for (i = 0; i < bays; i++) for (s = -1; s <= 1; s += 2) {
-          b.box(x0 + (i + 0.5) * bl, y, z + s * (dep / 2 - 0.045), bl - 0.09, 0.12, 0.05, WHITE, 'rackO');
-        }
-      });
       [0, 1.61, 2.81].forEach(function (y, lv) {
         for (i = 0; i < bays; i++) {
           if ((i === hideBay && lv <= 1) || Math.random() < 0.16) continue;
@@ -1066,16 +1201,25 @@
     /* 托盘堆（做了躲藏围挡的那几块已经在上面建好） */
     M.pallets.forEach(function (p) {
       if (M.hideSpots.some(function (h) { return Math.abs(h.x - p.x) < 0.05 && Math.abs(h.z - p.z) < 0.05; })) return;
-      b.box(p.x, 0.07, p.z, 1.2, 0.14, 1.0, 0xb89a6a, 'pallet');
-      if (p.stack) b.box(p.x, 0.14 + p.stack * 0.14, p.z, 1.1, p.stack * 0.28, 0.9, tint(), 'card');
+      if (!art('backroom_pallet_cartons#pallet_1200',p.x,0,p.z)) {
+        b.box(p.x, 0.07, p.z, 1.2, 0.14, 1.0, 0xb89a6a, 'pallet');
+      }
+      if (!p.stack || p.id==='pl7' || !art(p.stack>2?'wrap_paper_tall':'wrap_mixed_low',p.x,0.14,p.z)) {
+        if (p.stack) b.box(p.x, 0.14 + p.stack * 0.14, p.z, 1.1, p.stack * 0.28, 0.9, tint(), 'card');
+      }
       contact(p.x, p.z, 1.6, 1.4);
+      if(p.id==='pl1')art('warehouse_pallet_jack',p.x,0,p.z+0.61,Math.PI);
     });
     /* 补货点：刚拆出来的一托货 */
     var sp = M.solid('stockPallet').rect;
-    b.box((sp[0] + sp[2]) / 2, 0.07, (sp[1] + sp[3]) / 2, 1.2, 0.14, 1.0, 0xb89a6a, 'pallet');
-    [[-0.28, 0.38, -0.23], [0.28, 0.38, -0.23], [-0.28, 0.38, 0.23], [0.28, 0.38, 0.23], [0, 0.86, 0]].forEach(function (q) {
-      b.box((sp[0] + sp[2]) / 2 + q[0], q[1], (sp[1] + sp[3]) / 2 + q[2], 0.5, 0.48, 0.42, tint(), 'card');
-    });
+    if (!art('backroom_pallet_cartons#pallet_1200',(sp[0]+sp[2])/2,0,(sp[1]+sp[3])/2)) {
+      b.box((sp[0] + sp[2]) / 2, 0.07, (sp[1] + sp[3]) / 2, 1.2, 0.14, 1.0, 0xb89a6a, 'pallet');
+    }
+    if (!art('restock_carton_stack',(sp[0]+sp[2])/2,0,(sp[1]+sp[3])/2)) {
+      [[-0.28, 0.38, -0.23], [0.28, 0.38, -0.23], [-0.28, 0.38, 0.23], [0.28, 0.38, 0.23], [0, 0.86, 0]].forEach(function (q) {
+        b.box((sp[0] + sp[2]) / 2 + q[0], q[1], (sp[1] + sp[3]) / 2 + q[2], 0.5, 0.48, 0.42, tint(), 'card');
+      });
+    }
     contact((sp[0] + sp[2]) / 2, (sp[1] + sp[3]) / 2, 1.7, 1.5);
     /* 纸箱堆 */
     var bp = M.solid('boxPile').rect;
@@ -1181,7 +1325,9 @@
     W.whFix = M.whFix; W.whPanels = [];
     M.whFix.forEach(function (f) {
       var x = f[0], z = f[1], y = 3.5;
-      b.box(x, y + 0.05, z, 1.5, 0.07, 0.2, 0x6a7078, 'steel');
+      if (!art('loading_batten_housing',x,y+0.012,z)) {
+        b.box(x, y + 0.05, z, 1.5, 0.07, 0.2, 0x6a7078, 'steel');
+      }
       [-0.6, 0.6].forEach(function (dx) { b.beam([x + dx, y + 0.08, z], [x + dx, 4.2, z], 0.02, 0.02, 0x8a8a8a, 'paintMetal'); });
       var pm = new THREE.MeshBasicMaterial({ color: f[2] ? 0xe8f0ff : 0x30343a });
       var pn = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.14), pm);
@@ -1189,8 +1335,12 @@
       W.whPanels.push(pm);
     });
     /* 后仓地面标线 + 仓库存货须知 */
-    b.quad(-10.6, 0.004, -12.5, 0.1, 6.6, 'y+', WHITE, 'line', [0, 0, 1, 16.5]);
-    b.quad(-19.9, 0.004, -12.5, 0.1, 6.6, 'y+', WHITE, 'line', [0, 0, 1, 16.5]);
+    if (!art('line_warehouse',-10.6,0.004,-12.5,Math.PI/2)) {
+      b.quad(-10.6, 0.004, -12.5, 0.1, 6.6, 'y+', WHITE, 'line', [0, 0, 1, 16.5]);
+    }
+    if (!art('line_warehouse',-19.9,0.004,-12.5,Math.PI/2)) {
+      b.quad(-19.9, 0.004, -12.5, 0.1, 6.6, 'y+', WHITE, 'line', [0, 0, 1, 16.5]);
+    }
     var notice = plane(0.9, 0.62, ctex(450, 310, function (g, w, h) {
       g.fillStyle = '#e9e6dc'; g.fillRect(0, 0, w, h);
       g.fillStyle = '#8a1c16'; g.fillRect(0, 0, w, 62);
@@ -1202,27 +1352,37 @@
       });
     }), { lit: true });
     notice.position.set(-13.0, 1.62, -9.412); notice.rotation.y = Math.PI; scene.add(notice);
+    art('backroom_notice_holder',-13,1.62,-9.412);
     /* 卸货区：卷帘门（装饰）+ 手推车 + 地面黄线 */
     var ru = M.poi.rollup;
-    b.quad(ru[0], 1.5, -15.75, 3.0, 3.0, 'z+', WHITE, 'shutter');
-    b.box(ru[0] - 1.56, 1.5, -15.72, 0.12, 3.0, 0.08, 0x8a9096, 'paintMetal');
-    b.box(ru[0] + 1.56, 1.5, -15.72, 0.12, 3.0, 0.08, 0x8a9096, 'paintMetal');
-    b.box(ru[0], 3.08, -15.72, 3.24, 0.16, 0.1, 0x8a9096, 'paintMetal');
+    if (!art('loading_shutter',ru[0],0,-15.72)) {
+      b.quad(ru[0], 1.5, -15.75, 3.0, 3.0, 'z+', WHITE, 'shutter');
+      b.box(ru[0] - 1.56, 1.5, -15.72, 0.12, 3.0, 0.08, 0x8a9096, 'paintMetal');
+      b.box(ru[0] + 1.56, 1.5, -15.72, 0.12, 3.0, 0.08, 0x8a9096, 'paintMetal');
+      b.box(ru[0], 3.08, -15.72, 3.24, 0.16, 0.1, 0x8a9096, 'paintMetal');
+    }
     b.box(ru[0] + 1.9, 1.4, -15.7, 0.22, 0.3, 0.1, 0xd4a81e, 'hazard');
+    art('loading_notice',19.52,2.11,-15.792);
     var ht = M.poi.handTruck;
-    [-0.2, 0.2].forEach(function (dz) {
-      b.beam([ht[0] - 0.1, 0.12, ht[2] + dz], [ht[0] + 0.12, 1.3, ht[2] + dz], 0.035, 0.035, 0xa8281e, 'paintMetal');
-      b.box(ht[0] - 0.12, 0.11, ht[2] + dz + (dz > 0 ? 0.05 : -0.05), 0.05, 0.22, 0.05, 0x1a1c1f, 'dark');
-    });
-    [0.45, 0.8, 1.15].forEach(function (y) { b.box(ht[0] - 0.1 + (y - 0.12) * 0.173, y, ht[2], 0.03, 0.03, 0.4, 0xa8281e, 'paintMetal'); });
-    b.box(ht[0] - 0.22, 0.012, ht[2], 0.26, 0.02, 0.44, 0x8a8f96, 'paintMetal');
-    b.quad(16.0, 0.004, -12.5, 0.1, 6.4, 'y+', 0xffd23a, 'line', [0, 0, 1, 16]);
-    b.quad(19.2, 0.004, -12.5, 0.1, 6.4, 'y+', 0xffd23a, 'line', [0, 0, 1, 16]);
-    b.quad(17.6, 0.004, -15.2, 3.4, 0.1, 'y+', 0xffd23a, 'line', [0, 0, 8.5, 1]);
+    if (!art('dock_hand_truck',ht[0],0,ht[2])) {
+      [-0.2, 0.2].forEach(function (dz) {
+        b.beam([ht[0] - 0.1, 0.12, ht[2] + dz], [ht[0] + 0.12, 1.3, ht[2] + dz], 0.035, 0.035, 0xa8281e, 'paintMetal');
+        b.box(ht[0] - 0.12, 0.11, ht[2] + dz + (dz > 0 ? 0.05 : -0.05), 0.05, 0.22, 0.05, 0x1a1c1f, 'dark');
+      });
+      [0.45, 0.8, 1.15].forEach(function (y) { b.box(ht[0] - 0.1 + (y - 0.12) * 0.173, y, ht[2], 0.03, 0.03, 0.4, 0xa8281e, 'paintMetal'); });
+      b.box(ht[0] - 0.22, 0.012, ht[2], 0.26, 0.02, 0.44, 0x8a8f96, 'paintMetal');
+    }
+    if (!art('line_dock_union',17.6,0.004,-12.5)) {
+      b.quad(16.0, 0.004, -12.5, 0.1, 6.4, 'y+', 0xffd23a, 'line', [0, 0, 1, 16]);
+      b.quad(19.2, 0.004, -12.5, 0.1, 6.4, 'y+', 0xffd23a, 'line', [0, 0, 1, 16]);
+      b.quad(17.6, 0.004, -15.2, 3.4, 0.1, 'y+', 0xffd23a, 'line', [0, 0, 8.5, 1]);
+    }
     /* 油桶 */
     var drumGeo = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 14), drumMat = NS.surf.mat('drum', true);
     [[-20.2, -9.75, 0.3], [-19.5, -9.8, 1.9], [14.9, -9.8, 4.1], [15.6, -9.75, 2.2]].forEach(function (p) {
-      var d = new THREE.Mesh(drumGeo, drumMat); d.position.set(p[0], 0.44, p[1]); d.rotation.y = p[2]; scene.add(d);
+      if (!art('warehouse_steel_drum',p[0],0,p[1],p[2])) {
+        var d = new THREE.Mesh(drumGeo, drumMat); d.position.set(p[0], 0.44, p[1]); d.rotation.y = p[2]; scene.add(d);
+      }
       contact(p[0], p[1], 0.9, 0.9);
     });
 
@@ -1248,10 +1408,12 @@
       b.box((ss[0] + x1) / 2, 2.09, sf[1], x1 - ss[0], 0.06, 0.05, 0x8b9698, 'paintMetal');
       /* 马桶：盖子掀着，里面是黑的 */
       var tl = M.solid('toilet').rect, tx = (tl[0] + tl[2]) / 2;
-      b.box(tx, 0.2, tl[1] + 0.38, 0.38, 0.4, 0.5, PORC, 'gloss');
-      b.box(tx, 0.6, tl[1] + 0.08, 0.42, 0.36, 0.16, PORC, 'gloss');
-      b.box(tx, 0.405, tl[1] + 0.4, 0.3, 0.02, 0.38, 0x0c0e10);
-      b.box(tx, 0.66, tl[1] + 0.18, 0.38, 0.44, 0.03, PORC, 'gloss');
+      if (!art('washroom_toilet',tx,0,-15.425)) {
+        b.box(tx, 0.2, tl[1] + 0.38, 0.38, 0.4, 0.5, PORC, 'gloss');
+        b.box(tx, 0.6, tl[1] + 0.08, 0.42, 0.36, 0.16, PORC, 'gloss');
+        b.box(tx, 0.405, tl[1] + 0.4, 0.3, 0.02, 0.38, 0x0c0e10);
+        b.box(tx, 0.66, tl[1] + 0.18, 0.38, 0.44, 0.03, PORC, 'gloss');
+      }
       function handprint(x, y, z, ry) {
         var g = new THREE.Group();
         var mat = new THREE.MeshBasicMaterial({ color: 0x1a0b0b, transparent: true, opacity: 0.8, depthWrite: false });
@@ -1270,15 +1432,23 @@
       handprint(ss[0] - 0.005, 1.25, ss[1] + 0.7, -Math.PI / 2);
       /* 洗手台 + 水龙头 + 镜子框 */
       var sx = (sk[0] + sk[2]) / 2, sz = (sk[1] + sk[3]) / 2;
-      b.box(sx, 0.82, sz, sk[2] - sk[0], 0.1, sk[3] - sk[1], PORC, 'gloss');
-      b.box(sk[0] + 0.08, 0.42, sz, 0.16, 0.72, 0.3, PORC, 'gloss');
-      b.box(sk[0] + 0.14, 0.98, sz, 0.04, 0.22, 0.04, 0x9aa0a6, 'metal');
-      b.box(sk[0] + 0.1, 1.08, sz, 0.14, 0.03, 0.04, 0x9aa0a6, 'metal');
-      b.box(sk[0] + 0.01, 1.55, sz, 0.02, 0.92, 0.72, 0x2b3036, 'dark');
+      if (!art('wc_pedestal_basin',-4.78,0,sz)) {
+        b.box(sx, 0.82, sz, sk[2] - sk[0], 0.1, sk[3] - sk[1], PORC, 'gloss');
+        b.box(sk[0] + 0.08, 0.42, sz, 0.16, 0.72, 0.3, PORC, 'gloss');
+        b.box(sk[0] + 0.14, 0.98, sz, 0.04, 0.22, 0.04, 0x9aa0a6, 'metal');
+        b.box(sk[0] + 0.1, 1.08, sz, 0.14, 0.03, 0.04, 0x9aa0a6, 'metal');
+      }
+      if (!art('wc_mirror_frame_open',-5,1.55,sz)) {
+        b.box(sk[0] + 0.01, 1.55, sz, 0.02, 0.92, 0.72, 0x2b3036, 'dark');
+      }
       /* 烘手机 + 垃圾桶 + 开关面板 */
       var bn = M.solid('wcBin').rect;
-      b.box((dr[0] + dr[2]) / 2, 1.25, (dr[1] + dr[3]) / 2, dr[2] - dr[0], 0.32, dr[3] - dr[1], 0xd8dcdc, 'gloss');
-      b.box((bn[0] + bn[2]) / 2, 0.25, (bn[1] + bn[3]) / 2, bn[2] - bn[0], 0.5, bn[3] - bn[1], 0x3a3f45, 'dark');
+      if (!art('restroom_dryer',(dr[0]+dr[2])/2,1.25,(dr[1]+dr[3])/2)) {
+        b.box((dr[0] + dr[2]) / 2, 1.25, (dr[1] + dr[3]) / 2, dr[2] - dr[0], 0.32, dr[3] - dr[1], 0xd8dcdc, 'gloss');
+      }
+      if (!art('restroom_open_bin',(bn[0]+bn[2])/2,0,(bn[1]+bn[3])/2)) {
+        b.box((bn[0] + bn[2]) / 2, 0.25, (bn[1] + bn[3]) / 2, bn[2] - bn[0], 0.5, bn[3] - bn[1], 0x3a3f45, 'dark');
+      }
       b.box(-2.1, 1.3, zs - 0.012, 0.1, 0.14, 0.02, 0xe8e8e8);
       var restPanel = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.04, 0.3), new THREE.MeshBasicMaterial({ color: 0xf2fff8 }));
       restPanel.position.set(cx, 2.87, cz); scene.add(restPanel);
@@ -1301,8 +1471,11 @@
       W.pool = pool;
       /* 隔间门：铰链在侧隔板，门扇占满 stallSide 与 stallFront 之间的缺口 */
       var stPivot = new THREE.Group(); stPivot.position.set(ss[2], 0, (sf[1] + sf[3]) / 2);
-      var stDr = boxMesh(0.74, 1.84, 0.04, 0x9aa5a7); stDr.position.set(0.37, 1.07, 0);
-      stPivot.add(stDr); scene.add(stPivot);
+      if (!mount(stPivot,'stall_hinged_leaf',0,0,0)) {
+        var stDr = boxMesh(0.74, 1.84, 0.04, 0x9aa5a7); stDr.position.set(0.37, 1.07, 0);
+        stPivot.add(stDr);
+      }
+        scene.add(stPivot);
       var stallCol = [ss[2], sf[1] - 0.02, sf[0], sf[3] + 0.02];
       W.colliders.push(stallCol);
       W.stallDoor = { pivot: stPivot, open: false, a: 0, col: stallCol };
@@ -1313,8 +1486,10 @@
     /* ------------------------------------------------------------------ */
     (function () {
       var dk = M.solid('cctvDesk').rect, dcx = (dk[0] + dk[2]) / 2, dcz = (dk[1] + dk[3]) / 2;
-      b.box(dcx, 0.37, dcz, dk[2] - dk[0], 0.74, dk[3] - dk[1], 0x3a3f47, 'dark');
-      b.box(dcx, 0.76, dcz, dk[2] - dk[0] + 0.1, 0.04, dk[3] - dk[1] + 0.06, 0x4a515c, 'lam');
+      if (!art('security_console',dcx,0,dcz)) {
+        b.box(dcx, 0.37, dcz, dk[2] - dk[0], 0.74, dk[3] - dk[1], 0x3a3f47, 'dark');
+        b.box(dcx, 0.76, dcz, dk[2] - dk[0] + 0.1, 0.04, dk[3] - dk[1] + 0.06, 0x4a515c, 'lam');
+      }
       [-1.2, -0.4, 0.4, 1.2].forEach(function (dx, i) {
         var scr = plane(0.62, 0.38, ctex(256, 160, function (g, w, h) {
           g.fillStyle = '#020a05'; g.fillRect(0, 0, w, h);
@@ -1326,18 +1501,24 @@
           g.fillStyle = '#ff3b30'; g.fillText('REC', w - 44, 20);
         }), {});
         scr.position.set(dcx + dx, 1.05, dcz - 0.17); scene.add(scr);
-        b.box(dcx + dx, 1.05, dcz - 0.2, 0.68, 0.44, 0.04, 0x16181c, 'dark');
-        b.box(dcx + dx, 0.83, dcz - 0.2, 0.1, 0.08, 0.06, 0x16181c, 'dark');
+        if (!art('security_monitor_shell',dcx+dx,1.05,dcz-0.17)) {
+          b.box(dcx + dx, 1.05, dcz - 0.2, 0.68, 0.44, 0.04, 0x16181c, 'dark');
+          b.box(dcx + dx, 0.83, dcz - 0.2, 0.1, 0.08, 0.06, 0x16181c, 'dark');
+        }
       });
       var ch = M.solid('cctvChair').rect, ccx = (ch[0] + ch[2]) / 2, ccz = (ch[1] + ch[3]) / 2;
-      b.box(ccx, 0.45, ccz, 0.46, 0.06, 0.46, 0x2b2f36, 'dark');
-      b.box(ccx, 0.72, ccz - 0.22, 0.44, 0.5, 0.06, 0x2b2f36, 'dark');
-      b.box(ccx, 0.22, ccz, 0.06, 0.44, 0.06, 0x8a8f96, 'paintMetal');
-      b.box(ccx, 0.03, ccz, 0.5, 0.04, 0.5, 0x24272c, 'dark');
+      if (!art('cctv_duty_chair',ccx,0,ccz)) {
+        b.box(ccx, 0.45, ccz, 0.46, 0.06, 0.46, 0x2b2f36, 'dark');
+        b.box(ccx, 0.72, ccz - 0.22, 0.44, 0.5, 0.06, 0x2b2f36, 'dark');
+        b.box(ccx, 0.22, ccz, 0.06, 0.44, 0.06, 0x8a8f96, 'paintMetal');
+        b.box(ccx, 0.03, ccz, 0.5, 0.04, 0.5, 0x24272c, 'dark');
+      }
       var mic = M.poi.paMic;
-      b.box(mic[0], 0.02, mic[2], 0.3, 0.04, 0.3, 0x24272c, 'dark');
-      b.box(mic[0], 0.6, mic[2], 0.03, 1.16, 0.03, 0x8a8f96, 'paintMetal');
-      b.box(mic[0], 1.2, mic[2], 0.06, 0.14, 0.06, 0x1a1c1f, 'dark');
+      if (!art('pa_mic_floor_stand',mic[0],0,mic[2])) {
+        b.box(mic[0], 0.02, mic[2], 0.3, 0.04, 0.3, 0x24272c, 'dark');
+        b.box(mic[0], 0.6, mic[2], 0.03, 1.16, 0.03, 0x8a8f96, 'paintMetal');
+        b.box(mic[0], 1.2, mic[2], 0.06, 0.14, 0.06, 0x1a1c1f, 'dark');
+      }
       contact(dcx, dcz, dk[2] - dk[0] + 0.4, 1.1);
     })();
 
@@ -1349,13 +1530,18 @@
       W.lockers = [];
       ['lockerA', 'lockerC', 'lockerB'].forEach(function (id, idx) {
         var s = M.solid(id).rect, cz = (s[1] + s[3]) / 2, w = s[3] - s[1];
-        b.box((s[0] + s[2]) / 2, 0.95, cz, s[2] - s[0], 1.9, w, 0x4a6a8a, 'paintMetal');
+        var newLocker=NS.models.parts('staff_locker').includes('Door_Pivot') && art('staff_locker#body',(s[0]+s[2])/2,0,cz);
+        if (!newLocker) {
+          b.box((s[0] + s[2]) / 2, 0.95, cz, s[2] - s[0], 1.9, w, 0x4a6a8a, 'paintMetal');
+        }
         var pv = new THREE.Group(); pv.position.set(s[2] + 0.015, 0.95, cz - w / 2 + 0.04);
-        var mats = [lockerEdgeMat, lockerEdgeMat, lockerEdgeMat, lockerEdgeMat, lockerFaceMats[idx], lockerFaceMats[idx]];
-        var dr = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.72, w - 0.08), mats);
-        dr.position.set(0, 0, (w - 0.08) / 2); pv.add(dr);
-        var hd = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.03), NS.lam({ color: 0x9aa0a6 }));
-        hd.position.set(0.03, 0, w - 0.16); pv.add(hd);
+        if (!newLocker || !mount(pv,'staff_locker#Door_Pivot',0,0,0)) {
+          var mats = [lockerEdgeMat, lockerEdgeMat, lockerEdgeMat, lockerEdgeMat, lockerFaceMats[idx], lockerFaceMats[idx]];
+          var dr = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.72, w - 0.08), mats);
+          dr.position.set(0, 0, (w - 0.08) / 2); pv.add(dr);
+          var hd = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.03), NS.lam({ color: 0x9aa0a6 }));
+          hd.position.set(0.03, 0, w - 0.16); pv.add(hd);
+        }
         scene.add(pv);
         W.lockers.push({ pivot: pv, open: false, a: 0, dir: -1, pos: new THREE.Vector3(s[2] + 0.3, 1.2, cz) });
       });
@@ -1373,28 +1559,37 @@
         });
       });
       var so = M.solid('sofa').rect, scx = (so[0] + so[2]) / 2, scz = (so[1] + so[3]) / 2;
-      b.box(scx, 0.22, scz, so[2] - so[0], 0.44, so[3] - so[1], 0x6b5a48, 'lam');
-      b.box(scx, 0.62, so[1] + 0.07, so[2] - so[0], 0.5, 0.14, 0x6b5a48, 'lam');
-      b.box(so[0] + 0.06, 0.4, scz, 0.12, 0.6, so[3] - so[1], 0x5a4b3c, 'lam');
-      b.box(so[2] - 0.06, 0.4, scz, 0.12, 0.6, so[3] - so[1], 0x5a4b3c, 'lam');
+      if (!art('staff_sofa',scx,0,scz)) {
+        b.box(scx, 0.22, scz, so[2] - so[0], 0.44, so[3] - so[1], 0x6b5a48, 'lam');
+        b.box(scx, 0.62, so[1] + 0.07, so[2] - so[0], 0.5, 0.14, 0x6b5a48, 'lam');
+        b.box(so[0] + 0.06, 0.4, scz, 0.12, 0.6, so[3] - so[1], 0x5a4b3c, 'lam');
+        b.box(so[2] - 0.06, 0.4, scz, 0.12, 0.6, so[3] - so[1], 0x5a4b3c, 'lam');
+      }
       contact(scx, scz, so[2] - so[0] + 0.4, 1.1);
       var lt = M.solid('loungeTable').rect, ltx = (lt[0] + lt[2]) / 2, ltz = (lt[1] + lt[3]) / 2;
-      b.box(ltx, 0.4, ltz, lt[2] - lt[0], 0.04, lt[3] - lt[1], 0x8a6a44, 'lam');
-      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) {
-        b.box(ltx + c[0] * 0.34, 0.19, ltz + c[1] * 0.24, 0.05, 0.38, 0.05, 0x2b2f36, 'dark');
-      });
+      if (!art('staff_lounge_table',ltx,0,ltz)) {
+        b.box(ltx, 0.4, ltz, lt[2] - lt[0], 0.04, lt[3] - lt[1], 0x8a6a44, 'lam');
+        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) {
+          b.box(ltx + c[0] * 0.34, 0.19, ltz + c[1] * 0.24, 0.05, 0.38, 0.05, 0x2b2f36, 'dark');
+        });
+      }
       var wt = M.solid('water').rect, wtx = (wt[0] + wt[2]) / 2, wtz = (wt[1] + wt[3]) / 2;
-      b.box(wtx, 0.55, wtz, 0.44, 1.1, 0.44, 0xe6e9ec, 'lam');
-      b.box(wtx, 1.25, wtz, 0.3, 0.3, 0.3, 0x7fc4ee, 'gloss');
-      b.box(wtx, 0.75, wtz - 0.23, 0.2, 0.16, 0.02, 0x24272c, 'dark');
+      if (!art('water_dispenser',wtx,0,wtz)) {
+        b.box(wtx, 0.55, wtz, 0.44, 1.1, 0.44, 0xe6e9ec, 'lam');
+        b.box(wtx, 1.25, wtz, 0.3, 0.3, 0.3, 0x7fc4ee, 'gloss');
+        b.box(wtx, 0.75, wtz - 0.23, 0.2, 0.16, 0.02, 0x24272c, 'dark');
+      }
       contact(wtx, wtz, 0.8, 0.8);
+      art('tea_cabinet',9.17,0,-12.03,Math.PI/2);
       /* 会晃的吊灯（L.back 的宿主） */
       var bl = M.lights.filter(function (l) { return l.role === 'back'; })[0];
       var lamp = new THREE.Group(); lamp.position.set(bl.x, 3.2, bl.z);
       var cord = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.7, 0.02), NS.lam({ color: 0x111111 }));
       cord.position.y = -0.35; lamp.add(cord);
-      var shade = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.17, 6), NS.lam({ color: 0x2a2d31, flatShading: true }));
-      shade.position.y = -0.72; lamp.add(shade);
+      if (!mount(lamp,'staff_pendant_shade',0,-0.72,0)) {
+        var shade = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.17, 6), NS.lam({ color: 0x2a2d31, flatShading: true }));
+        shade.position.y = -0.72; lamp.add(shade);
+      }
       var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe2a8 }));
       bulb.position.y = -0.81; lamp.add(bulb);
       scene.add(lamp);
@@ -1403,29 +1598,39 @@
 
     (function () {
       var bd = M.solid('bossDesk').rect, bcx = (bd[0] + bd[2]) / 2, bcz = (bd[1] + bd[3]) / 2;
-      b.box(bcx, 0.37, bcz, bd[2] - bd[0], 0.74, bd[3] - bd[1], 0x5b4630, 'lam');
-      b.box(bcx, 0.76, bcz, bd[2] - bd[0] + 0.1, 0.04, bd[3] - bd[1] + 0.08, 0x7a5c3c, 'lam');
-      b.box(bd[0] + 0.15, 0.37, bcz, 0.3, 0.7, bd[3] - bd[1] - 0.1, 0x4a3826, 'lam');
-      b.box(bd[2] - 0.15, 0.37, bcz, 0.3, 0.7, bd[3] - bd[1] - 0.1, 0x4a3826, 'lam');
+      if (!art('boss_desk',bcx,0,bcz)) {
+        b.box(bcx, 0.37, bcz, bd[2] - bd[0], 0.74, bd[3] - bd[1], 0x5b4630, 'lam');
+        b.box(bcx, 0.76, bcz, bd[2] - bd[0] + 0.1, 0.04, bd[3] - bd[1] + 0.08, 0x7a5c3c, 'lam');
+        b.box(bd[0] + 0.15, 0.37, bcz, 0.3, 0.7, bd[3] - bd[1] - 0.1, 0x4a3826, 'lam');
+        b.box(bd[2] - 0.15, 0.37, bcz, 0.3, 0.7, bd[3] - bd[1] - 0.1, 0x4a3826, 'lam');
+      }
       contact(bcx, bcz, bd[2] - bd[0] + 0.4, 1.2);
       var ph = M.poi.bossPhone;
-      b.box(ph[0], 0.81, ph[2], 0.2, 0.05, 0.22, 0x24272c, 'dark');
-      b.box(ph[0], 0.85, ph[2] - 0.08, 0.22, 0.05, 0.07, 0x1a1c1f, 'dark');
+      if (!art('boss_landline',ph[0],0.78,ph[2])) {
+        b.box(ph[0], 0.81, ph[2], 0.2, 0.05, 0.22, 0x24272c, 'dark');
+        b.box(ph[0], 0.85, ph[2] - 0.08, 0.22, 0.05, 0.07, 0x1a1c1f, 'dark');
+      }
       var ch = M.solid('bossChair').rect, ccx = (ch[0] + ch[2]) / 2, ccz = (ch[1] + ch[3]) / 2;
-      b.box(ccx, 0.45, ccz, 0.5, 0.07, 0.5, 0x3a2f28, 'lam');
-      b.box(ccx, 0.75, ch[1] + 0.04, 0.48, 0.55, 0.07, 0x3a2f28, 'lam');
-      b.box(ccx, 0.22, ccz, 0.06, 0.44, 0.06, 0x8a8f96, 'paintMetal');
-      b.box(ccx, 0.03, ccz, 0.52, 0.04, 0.52, 0x24272c, 'dark');
+      if (!art('boss_office_chair',ccx,0,ccz)) {
+        b.box(ccx, 0.45, ccz, 0.5, 0.07, 0.5, 0x3a2f28, 'lam');
+        b.box(ccx, 0.75, ch[1] + 0.04, 0.48, 0.55, 0.07, 0x3a2f28, 'lam');
+        b.box(ccx, 0.22, ccz, 0.06, 0.44, 0.06, 0x8a8f96, 'paintMetal');
+        b.box(ccx, 0.03, ccz, 0.52, 0.04, 0.52, 0x24272c, 'dark');
+      }
       var sf = M.solid('bossSafe').rect, sfx = (sf[0] + sf[2]) / 2, sfz = (sf[1] + sf[3]) / 2;
-      b.box(sfx, 0.55, sfz, 0.6, 1.1, 0.7, 0x4a5058, 'paintMetal');
-      b.box(sfx, 0.55, sf[3] + 0.01, 0.5, 1.0, 0.02, 0x3a4048, 'paintMetal');
-      b.box(sfx + 0.15, 0.6, sf[3] + 0.025, 0.16, 0.16, 0.03, 0x9aa0a6, 'metal');
-      b.box(sfx - 0.15, 0.6, sf[3] + 0.025, 0.16, 0.16, 0.03, 0x9aa0a6, 'metal');
+      if (!art('boss_office_cash_cabinet',sfx,0,sfz)) {
+        b.box(sfx, 0.55, sfz, 0.6, 1.1, 0.7, 0x4a5058, 'paintMetal');
+        b.box(sfx, 0.55, sf[3] + 0.01, 0.5, 1.0, 0.02, 0x3a4048, 'paintMetal');
+        b.box(sfx + 0.15, 0.6, sf[3] + 0.025, 0.16, 0.16, 0.03, 0x9aa0a6, 'metal');
+        b.box(sfx - 0.15, 0.6, sf[3] + 0.025, 0.16, 0.16, 0.03, 0x9aa0a6, 'metal');
+      }
       var pa = M.solid('bossPA').rect, pax = (pa[0] + pa[2]) / 2, paz = (pa[1] + pa[3]) / 2;
-      b.box(pax, 0.5, paz, 0.8, 1.0, 0.7, 0x3a3f47, 'dark');
-      b.box(pax, 1.02, paz, 0.84, 0.04, 0.74, 0x4a515c, 'lam');
-      b.box(pax - 0.05, 1.14, paz, 0.1, 0.2, 0.5, 0x24272c, 'dark');
-      b.box(pax - 0.11, 1.12, paz + 0.2, 0.02, 0.06, 0.06, 0x35d07f);
+      if (!art('boss_office_pa_rack',pax,0,paz)) {
+        b.box(pax, 0.5, paz, 0.8, 1.0, 0.7, 0x3a3f47, 'dark');
+        b.box(pax, 1.02, paz, 0.84, 0.04, 0.74, 0x4a515c, 'lam');
+        b.box(pax - 0.05, 1.14, paz, 0.1, 0.2, 0.5, 0x24272c, 'dark');
+        b.box(pax - 0.11, 1.12, paz + 0.2, 0.02, 0.06, 0.06, 0x35d07f);
+      }
       /* 花名册（办公室南墙内侧）+ 招牌 */
       var ro = M.poi.bossRoster;
       var roster = plane(1.0, 0.7, ctex(400, 280, function (g, w, h) {
@@ -1442,17 +1647,21 @@
       roster.position.set(ro[0], ro[1], -9.412); roster.rotation.y = Math.PI; scene.add(roster);
       var logo = plane(1.7, 0.62, signTex(512, 186, '#12233f', '#ffd23a', [['67 超市', 700, 96], ['老板办公室', 400, 30]]), { lit: true });
       logo.position.set(bcx, 2.25, -15.788); scene.add(logo);
+      art('boss_office_logo_mount',12,2.25,-15.788);
     })();
 
     /* ------------------------------------------------------------------ */
     /*  员工通道：拖把桶 + 警示牌                                            */
     /* ------------------------------------------------------------------ */
     var mb = M.solid('mopBucket').rect, mbcx = (mb[0] + mb[2]) / 2, mbcz = (mb[1] + mb[3]) / 2;
-    b.box(mbcx, 0.2, mbcz, 0.36, 0.4, 0.36, 0x2f5d8a, 'dark');
-    b.box(mbcx + 0.12, 0.75, mbcz + 0.05, 0.04, 1.3, 0.04, 0x8a6a3c, 'lam');
+    if (!art('mop_trolley',mbcx,0,mbcz)) {
+      b.box(mbcx, 0.2, mbcz, 0.36, 0.4, 0.36, 0x2f5d8a, 'dark');
+      b.box(mbcx + 0.12, 0.75, mbcz + 0.05, 0.04, 1.3, 0.04, 0x8a6a3c, 'lam');
+    }
     var warn = plane(0.9, 0.5, signTex(360, 200, '#e8c81e', '#16181a',
       [['员工通道', 700, 46], ['非工作人员 禁止入内', 700, 30]]), { lit: true });
     warn.position.set(-10.6, 1.7, -6.788); warn.rotation.y = 0; scene.add(warn);
+    art('staff_only_placard',-10.6,1.7,-6.788);
 
     /* ------------------------------------------------------------------ */
     /*  悬挂区域标识 / 货架编号 / 墙面导向图 / 促销海报                        */
@@ -1465,14 +1674,19 @@
         g.font = '400 26px ' + FONT; g.fillStyle = 'rgba(255,255,255,0.86)';
         g.fillText(s.sub, w / 2, 100, w - 30);
       });
-      b.box(s.x, 2.5, s.z, s.w, 0.52, 0.04, DARK, 'dark');
+      var detailedSign=art('hanger_frame_'+Math.round(s.w*10),s.x,2.5,s.z);
+      if (!detailedSign) {
+        b.box(s.x, 2.5, s.z, s.w, 0.52, 0.04, DARK, 'dark');
+      }
       [-1, 1].forEach(function (side) {
         var face = plane(s.w - 0.06, 0.46, tex);
         face.position.set(s.x, 2.5, s.z + side * 0.022);
         face.rotation.y = side < 0 ? Math.PI : 0;
         scene.add(face);
       });
-      [-1, 1].forEach(function (dx) { b.box(s.x + dx * (s.w / 2 - 0.2), 2.86, s.z, 0.02, 0.68, 0.02, 0x8a8f96, 'paintMetal'); });
+      if (!detailedSign) {
+        [-1, 1].forEach(function (dx) { b.box(s.x + dx * (s.w / 2 - 0.2), 2.86, s.z, 0.02, 0.68, 0.02, 0x8a8f96, 'paintMetal'); });
+      }
     });
     M.aisleTags.forEach(function (t) {
       var tex = ctex(160, 96, function (g, w, h) {
@@ -1485,6 +1699,7 @@
       face.position.set(t.x, 1.5, t.z + (t.z < 0 ? 0.005 : -0.005));
       face.rotation.y = t.z < 0 ? 0 : Math.PI;
       scene.add(face);
+      art('aisle_tag_bezel',t.x,1.5,face.position.z,face.rotation.y);
     });
     /* 墙面导向图（可交互查看的大地图） */
     M.directory.forEach(function (d) {
@@ -1515,10 +1730,12 @@
       board.position.set(d.x + nx * off, d.y, d.z + nz * off);
       board.rotation.y = rot;
       scene.add(board);
-      var back = boxMesh(d.w + 0.08, d.h + 0.08, 0.04, 0x1a1c1f);
-      back.position.set(d.x - nx * 0.02, d.y, d.z - nz * 0.02);
-      back.rotation.y = rot;
-      scene.add(back);
+      if (!art(d.z>0?'directory_entrance':'directory_rear',d.x,d.y,d.z,rot)) {
+        var back = boxMesh(d.w + 0.08, d.h + 0.08, 0.04, 0x1a1c1f);
+        back.position.set(d.x - nx * 0.02, d.y, d.z - nz * 0.02);
+        back.rotation.y = rot;
+        scene.add(back);
+      }
     });
 
     /* 海报：坐标就是墙面，搭建时向外偏 1.2cm */
@@ -1572,6 +1789,7 @@
         p.z + (p.dir === 'z+' ? off : p.dir === 'z-' ? -off : 0));
       m.rotation.y = rot;
       scene.add(m);
+      art(p.kind==='rules'?'notice_poster_corner_mount':'poster_snap_rails',p.x,p.y,p.z,rot);
       if (p.kind === 'rules' && p.dir === 'x+') W.rulesMesh = m;
     });
 
@@ -1585,8 +1803,10 @@
       g.fillStyle = '#8fc0ff'; g.font = '700 54px ' + FONT;
       g.fillText('67超市', w / 2, 200);
     });
-    b.box(-6.6, 2.30, 15.83, 1.8, 0.015, 0.02, 0x20232a, 'paintMetal');
-    [-0.65, 0.65].forEach(function (dx) { b.box(-6.6 + dx, 2.41, 15.83, 0.012, 0.22, 0.012, 0x20232a, 'paintMetal'); });
+    if (!art('storefront_neon_frame',-6.6,1.85,15.83)) {
+      b.box(-6.6, 2.30, 15.83, 1.8, 0.015, 0.02, 0x20232a, 'paintMetal');
+      [-0.65, 0.65].forEach(function (dx) { b.box(-6.6 + dx, 2.41, 15.83, 0.012, 0.22, 0.012, 0x20232a, 'paintMetal'); });
+    }
     var neonMat = new THREE.MeshBasicMaterial({ map: neonTex, transparent: true, depthWrite: false });
     [[15.84, 0], [15.82, Math.PI]].forEach(function (p) {
       var nm = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.9), neonMat);
@@ -1612,12 +1832,14 @@
       var hx = d.hinge[0], hz = d.hinge[1], w = d.width - 0.1, h = 2.06;
       var sgn = hz > -8 ? -1 : 1;                       // 把手 / 观察窗朝员工通道那一侧
       var pivot = new THREE.Group(); pivot.position.set(hx, 0, hz);
-      var leaf = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.06),
-        [utilDoorEdge, utilDoorEdge, utilDoorEdge, utilDoorEdge, utilDoorFace, utilDoorFace]);
-      leaf.position.set(d.dir * w / 2, h / 2 + 0.01, 0); pivot.add(leaf);
-      var win = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.46), new THREE.MeshBasicMaterial({ color: 0x0a0f14 }));
-      win.position.set(d.dir * w / 2, 1.45, sgn * 0.032); if (sgn < 0) win.rotation.y = Math.PI; pivot.add(win);
-      var hd = boxMesh(0.14, 0.04, 0.1, 0x9aa0a6); hd.position.set(d.dir * (w - 0.12), 1.02, sgn * 0.05); pivot.add(hd);
+      if (d.id!=='backDoor'||!mount(pivot,'staff_passage_door')) {
+        var leaf = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.06),
+          [utilDoorEdge, utilDoorEdge, utilDoorEdge, utilDoorEdge, utilDoorFace, utilDoorFace]);
+        leaf.position.set(d.dir * w / 2, h / 2 + 0.01, 0); pivot.add(leaf);
+        var win = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.46), new THREE.MeshBasicMaterial({ color: 0x0a0f14 }));
+        win.position.set(d.dir * w / 2, 1.45, sgn * 0.032); if (sgn < 0) win.rotation.y = Math.PI; pivot.add(win);
+        var hd = boxMesh(0.14, 0.04, 0.1, 0x9aa0a6); hd.position.set(d.dir * (w - 0.12), 1.02, sgn * 0.05); pivot.add(hd);
+      }
       var plate = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.11),
         new THREE.MeshBasicMaterial({ map: signTex(320, 88, '#16233a', '#e8ecef', [[PLATE[d.id] || d.name, 700, 44]]) }));
       plate.position.set(d.dir * w / 2, 1.78, sgn * 0.033); if (sgn < 0) plate.rotation.y = Math.PI; pivot.add(plate);
@@ -1647,6 +1869,7 @@
     var rd = W.rearDoor;
     var led = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), new THREE.MeshBasicMaterial({ color: 0x35d07f }));
     led.position.set(rd.col[0] - 0.25, 1.35, rd.z + 0.12); scene.add(led);
+    art('staff_access_housing',led.position.x,led.position.y,led.position.z,Math.PI);
     rd.led = led.material;
 
     /* 正门：两扇能滑开的玻璃门 */
@@ -1657,13 +1880,15 @@
       var gl = new THREE.Mesh(new THREE.PlaneGeometry(fw, 2.44), leafMat); gl.position.set(0, 1.22, 0); p[1].add(gl);
       var ro = runoffPane(fw, 2.44, runoffMat);
       ro.position.set(0, 1.22, 0.006); p[1].add(ro);
-      var st = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.44, 0.05), NS.lam({ color: 0x23262b }));
-      st.position.set(-p[0] * (fw / 2 - 0.02), 1.22, 0); p[1].add(st);
-      var tp = new THREE.Mesh(new THREE.BoxGeometry(fw, 0.05, 0.05), NS.lam({ color: 0x23262b }));
-      tp.position.set(0, 2.44, 0); p[1].add(tp);
-      if (p[0] === 1) {
-        var hdm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 0.06), NS.lam({ color: 0x9aa0a6 }));
-        hdm.position.set(-fw / 2 + 0.3, 1.15, -0.05); p[1].add(hdm);
+      if (!mount(p[1],p[0]<0?'sliding_leaf_left':'sliding_leaf_right')) {
+        var st = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.44, 0.05), NS.lam({ color: 0x23262b }));
+        st.position.set(-p[0] * (fw / 2 - 0.02), 1.22, 0); p[1].add(st);
+        var tp = new THREE.Mesh(new THREE.BoxGeometry(fw, 0.05, 0.05), NS.lam({ color: 0x23262b }));
+        tp.position.set(0, 2.44, 0); p[1].add(tp);
+        if (p[0] === 1) {
+          var hdm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 0.06), NS.lam({ color: 0x9aa0a6 }));
+          hdm.position.set(-fw / 2 + 0.3, 1.15, -0.05); p[1].add(hdm);
+        }
       }
       p[1].position.set(p[0] * fw / 2, 0, 15.86); scene.add(p[1]);
     });
@@ -1675,32 +1900,39 @@
     /* ------------------------------------------------------------------ */
     W.marketItems = {};
     var S = { items: {}, spills: {}, doors: {} };
+    var itemModels={gr_rice:['rice_pouch',-0.07,-Math.PI/2],gr_oil:['oil_bottle',-0.07,-Math.PI/2],
+      dr_milk:['pickup_milk'],dr_juice:['pickup_juice'],sn_chips:['pickup_chips'],un_can:['pickup_tin'],
+      fz_dump:['frozen_dumplings'],fz_ice:['frozen_popsicle'],fr_veg:['produce_tray_greens',-0.07],fr_apple:['produce_tray_apples',-0.07],
+      hh_paper:['soft_tissues',-0.07,-Math.PI/2],hh_soap:['laundry_liquid',-0.07,-Math.PI/2],sn_spicy:['shelf_products_06#pouch_rice_crackers_065',-0.07,-Math.PI/2]};
     M.shelves.forEach(function (s) {
       var g = new THREE.Group();
       g.position.set(s.item[0], s.item[1], s.item[2]);
       var by = s.zone === 'dock' ? -0.18 : -0.07;
-      if (s.kind === 'produce') {
-        g.add(boxMesh(0.34, 0.03, 0.26, 0xb89a6a));
-        [[-0.1, 0.05, -0.06], [0, 0.05, -0.07], [0.1, 0.05, -0.05], [-0.06, 0.05, 0.05], [0.06, 0.05, 0.06], [0, 0.11, 0]]
-          .forEach(function (p, i) {
-            var a = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), NS.lam({ color: i % 3 ? 0xb3261e : 0x8fae3a }));
-            a.position.set(p[0], by + p[1], p[2]); g.add(a);
-          });
-      } else if (s.kind === 'bottle') {
-        var body = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 12), NS.lam({ color: 0xf2f4f6 }));
-        body.position.y = by + 0.1; g.add(body);
-        var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.06, 10), NS.lam({ color: 0x1e6fd9 }));
-        neck.position.y = by + 0.23; g.add(neck);
-        var lab = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.07, 12), NS.lam({ color: 0x1e6fd9 }));
-        lab.position.y = by + 0.1; g.add(lab);
-      } else if (s.kind === 'carton') {
-        var c1 = boxMesh(0.2, 0.3, 0.14, 0xc9a15c); c1.position.y = by + 0.15; g.add(c1);
-        var c2 = boxMesh(0.205, 0.05, 0.145, 0x8a1c16); c2.position.y = by + 0.2; g.add(c2);
-      } else {
-        var can = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.14, 14), NS.lam({ color: 0x9aa0a6 }));
-        can.position.y = by + 0.07; g.add(can);
-        var lid = new THREE.Mesh(new THREE.CylinderGeometry(0.057, 0.057, 0.02, 14), NS.lam({ color: 0xb02a2a }));
-        lid.position.y = by + 0.12; g.add(lid);
+      var artItem=itemModels[s.id];
+      if (!artItem||!mount(g,artItem[0],0,artItem[1]||0,0,artItem[2]||0)) {
+        if (s.kind === 'produce') {
+          g.add(boxMesh(0.34, 0.03, 0.26, 0xb89a6a));
+          [[-0.1, 0.05, -0.06], [0, 0.05, -0.07], [0.1, 0.05, -0.05], [-0.06, 0.05, 0.05], [0.06, 0.05, 0.06], [0, 0.11, 0]]
+            .forEach(function (p, i) {
+              var a = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), NS.lam({ color: i % 3 ? 0xb3261e : 0x8fae3a }));
+              a.position.set(p[0], by + p[1], p[2]); g.add(a);
+            });
+        } else if (s.kind === 'bottle') {
+          var body = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 12), NS.lam({ color: 0xf2f4f6 }));
+          body.position.y = by + 0.1; g.add(body);
+          var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.06, 10), NS.lam({ color: 0x1e6fd9 }));
+          neck.position.y = by + 0.23; g.add(neck);
+          var lab = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.07, 12), NS.lam({ color: 0x1e6fd9 }));
+          lab.position.y = by + 0.1; g.add(lab);
+        } else if (s.kind === 'carton') {
+          var c1 = boxMesh(0.2, 0.3, 0.14, 0xc9a15c); c1.position.y = by + 0.15; g.add(c1);
+          var c2 = boxMesh(0.205, 0.05, 0.145, 0x8a1c16); c2.position.y = by + 0.2; g.add(c2);
+        } else {
+          var can = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.14, 14), NS.lam({ color: 0x9aa0a6 }));
+          can.position.y = by + 0.07; g.add(can);
+          var lid = new THREE.Mesh(new THREE.CylinderGeometry(0.057, 0.057, 0.02, 14), NS.lam({ color: 0xb02a2a }));
+          lid.position.y = by + 0.12; g.add(lid);
+        }
       }
       scene.add(g);
       W.marketItems[s.id] = { mesh: g, def: s };
@@ -1785,19 +2017,25 @@
     /* ------------------------------------------------------------------ */
     parkedScooter(scene, W, M);
     var lampS = M.lights.filter(function (l) { return l.role === 'street'; })[0];
-    b.box(lampS.x + 0.0, 3.25, lampS.z, 0.16, 6.5, 0.16, 0x2b2e32, 'dark');
-    b.box(lampS.x - 0.6, 6.42, lampS.z, 1.4, 0.1, 0.12, 0x2b2e32, 'dark');
-    b.box(lampS.x - 1.2, 6.34, lampS.z, 0.62, 0.1, 0.3, 0x3a3d41, 'dark');
+    if (!art('parking_lamp',lampS.x,0,lampS.z)) {
+      b.box(lampS.x + 0.0, 3.25, lampS.z, 0.16, 6.5, 0.16, 0x2b2e32, 'dark');
+      b.box(lampS.x - 0.6, 6.42, lampS.z, 1.4, 0.1, 0.12, 0x2b2e32, 'dark');
+      b.box(lampS.x - 1.2, 6.34, lampS.z, 0.62, 0.1, 0.3, 0x3a3d41, 'dark');
+    }
     var lampHead = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.22), new THREE.MeshBasicMaterial({ color: 0xffc078, fog: false }));
     lampHead.rotation.x = Math.PI / 2; lampHead.position.set(lampS.x - 1.2, 6.28, lampS.z); scene.add(lampHead);
     var car = M.solid('parkedCar').rect, ccx2 = (car[0] + car[2]) / 2, ccz2 = (car[1] + car[3]) / 2;
-    b.box(ccx2, 0.55, ccz2, 4.3, 0.6, 1.8, 0x262b33, 'gloss');
-    b.box(ccx2 - 0.25, 1.1, ccz2, 2.3, 0.52, 1.62, 0x14181d, 'gloss');
-    [[-1.3, -0.85], [1.3, -0.85], [-1.3, 0.85], [1.3, 0.85]].forEach(function (p) {
-      b.box(ccx2 + p[0], 0.3, ccz2 + p[1], 0.6, 0.6, 0.22, 0x0a0a0a, 'dark');
-    });
+    if (!art('parked_compact_sedan',ccx2,0,ccz2)) {
+      b.box(ccx2, 0.55, ccz2, 4.3, 0.6, 1.8, 0x262b33, 'gloss');
+      b.box(ccx2 - 0.25, 1.1, ccz2, 2.3, 0.52, 1.62, 0x14181d, 'gloss');
+      [[-1.3, -0.85], [1.3, -0.85], [-1.3, 0.85], [1.3, 0.85]].forEach(function (p) {
+        b.box(ccx2 + p[0], 0.3, ccz2 + p[1], 0.6, 0.6, 0.22, 0x0a0a0a, 'dark');
+      });
+    }
     var ob = M.solid('outBin').rect;
-    b.box((ob[0] + ob[2]) / 2, 0.5, (ob[1] + ob[3]) / 2, 0.5, 1.0, 0.5, 0x2c4636, 'dark');
+    if (!art('entrance_street_bin',(ob[0]+ob[2])/2,0.06,(ob[1]+ob[3])/2)) {
+      b.box((ob[0] + ob[2]) / 2, 0.5, (ob[1] + ob[3]) / 2, 0.5, 1.0, 0.5, 0x2c4636, 'dark');
+    }
     contact(ccx2, ccz2, 5.0, 2.6);
     var updateOutdoorRain = outdoorRain(scene, lampS.x - 1.2, lampS.z, 16.2, 31);
     var shopGlint = pavementGlints(scene, 17.0, 21.5);
@@ -1809,8 +2047,10 @@
     };
     /* 自动售货机（收银区西南角） */
     var vd = M.solid('vend').rect, vcx = (vd[0] + vd[2]) / 2, vcz = (vd[1] + vd[3]) / 2;
-    b.box(vcx, 0.95, vcz, vd[2] - vd[0], 1.9, vd[3] - vd[1], BLUE, 'dark');
-    b.box(vd[2] + 0.005, 0.3, vcz, 0.02, 0.24, 0.8, 0x0d1014, 'dark');
+    if (!art('cashier_vending_chassis',vcx,0,vcz,Math.PI/2)) {
+      b.box(vcx, 0.95, vcz, vd[2] - vd[0], 1.9, vd[3] - vd[1], BLUE, 'dark');
+      b.box(vd[2] + 0.005, 0.3, vcz, 0.02, 0.24, 0.8, 0x0d1014, 'dark');
+    }
     var vendTex = ctex(128, 256, function (g, w, h) {
       g.fillStyle = '#0e1520'; g.fillRect(0, 0, w, h);
       var vc = ['#e03131', '#f08c00', '#2f9e44', '#1971c2', '#f1f3f5'];
@@ -1826,21 +2066,23 @@
     W.can = canMesh;
 
     /* 远处楼群（不受雾影响） */
-    var bMat = new THREE.MeshBasicMaterial({ color: 0x080b11, fog: false });
-    var wMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false });
-    var wMat2 = new THREE.MeshBasicMaterial({ color: 0x9ecbff, fog: false });
-    [[-30, 7, 76, 12, 14, 6], [-12, 10, 78, 14, 20, 6], [8, 6, 75, 12, 12, 6], [26, 13, 77, 14, 26, 6], [-48, 9, 77, 12, 18, 6]]
-      .forEach(function (d) {
-        var m = new THREE.Mesh(new THREE.BoxGeometry(d[3], d[4], d[5]), bMat);
-        m.position.set(d[0], d[1], d[2]); scene.add(m);
-        for (var yy = 2; yy < d[4] - 1; yy += 1.6) {
-          for (var xx = -d[3] / 2 + 0.9; xx < d[3] / 2 - 0.5; xx += 1.4) {
-            if (Math.random() > 0.16) continue;
-            var wm = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.8), Math.random() < 0.75 ? wMat : wMat2);
-            wm.position.set(d[0] + xx, yy, d[2] - d[5] / 2 - 0.02); wm.rotation.y = Math.PI; scene.add(wm);
+    if (!mount(scene,'skyline_shells')) {
+      var bMat = new THREE.MeshBasicMaterial({ color: 0x080b11, fog: false });
+      var wMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false });
+      var wMat2 = new THREE.MeshBasicMaterial({ color: 0x9ecbff, fog: false });
+      [[-30, 7, 76, 12, 14, 6], [-12, 10, 78, 14, 20, 6], [8, 6, 75, 12, 12, 6], [26, 13, 77, 14, 26, 6], [-48, 9, 77, 12, 18, 6]]
+        .forEach(function (d) {
+          var m = new THREE.Mesh(new THREE.BoxGeometry(d[3], d[4], d[5]), bMat);
+          m.position.set(d[0], d[1], d[2]); scene.add(m);
+          for (var yy = 2; yy < d[4] - 1; yy += 1.6) {
+            for (var xx = -d[3] / 2 + 0.9; xx < d[3] / 2 - 0.5; xx += 1.4) {
+              if (Math.random() > 0.16) continue;
+              var wm = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.8), Math.random() < 0.75 ? wMat : wMat2);
+              wm.position.set(d[0] + xx, yy, d[2] - d[5] / 2 - 0.02); wm.rotation.y = Math.PI; scene.add(wm);
+            }
           }
-        }
-      });
+        });
+    }
     var moon = new THREE.Mesh(new THREE.CircleGeometry(1.7, 24), new THREE.MeshBasicMaterial({ color: 0xc9d4e6, fog: false }));
     moon.position.set(-30, 34, 95); moon.rotation.y = Math.PI; scene.add(moon);
 
@@ -1948,6 +2190,7 @@
     /* ------------------------------------------------------------------ */
     /*  监控机位                                                           */
     /* ------------------------------------------------------------------ */
+    [[-8,7],[8,7],[0,-2.8],[-16,-4.3],[17,10]].forEach(function(p){art('ceiling_speaker',p[0],3.2,p[1]);});
     function cam(px, py, pz, tx, ty, tz) {
       var c = new THREE.PerspectiveCamera(72, 1, 0.1, 120);
       c.position.set(px, py, pz); c.lookAt(tx, ty, tz); return c;
@@ -1963,12 +2206,15 @@
       var flange = new THREE.Mesh(camFlangeGeo, camFlangeMat);
       flange.position.set(p.x, ceilY - 0.013, p.z); scene.add(flange);
       var g = new THREE.Group(); g.position.copy(c.position);
-      var body = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.24), NS.lam({ color: 0xd0d0d0 }));
-      var lens = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0x111111 }));
-      lens.position.z = 0.13;
+      if (!mount(g,'cctv_head_shell')) {
+        var body = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.24), NS.lam({ color: 0xd0d0d0 }));
+        var lens = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+        lens.position.z = 0.13;
+      g.add(body); g.add(lens);
+      }
       var led2 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.01), new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
       led2.position.set(0.04, 0.03, 0.125);
-      g.add(body); g.add(lens); g.add(led2);
+      g.add(led2);
       scene.add(g);
       var t = CAM_PRESETS[i][0];
       g.lookAt(t[0], t[1], t[2]);
@@ -2033,6 +2279,7 @@
 
     W.zoneMeshes = {};
     var staticMesh = b.build(W.zoneMeshes);
+    art.flush(staticMesh,W.zoneMeshes);
     scene.add(staticMesh);
     W.staticMesh = staticMesh;
 

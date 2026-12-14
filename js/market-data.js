@@ -545,8 +545,8 @@
     stock:      [-13.0, -10.6],            // 仓库取货点
     bossDesk:   [12.0, -13.8],             // 小丑在办公室的站位
     bossFront:  [11.9, -11.0],             // 鸭子讨薪时站的位置
-    bossStand:  [2.4, 1.5],                // 67餐厅领域：小丑站在拌面旁边
-    food:       [0, 1.5],                  // 67餐厅领域：巨型拌面落点（卖场中央促销广场）
+    bossStand:  [17.6, 12.6],                // 67餐厅领域：小丑站在拌面旁边
+    food:       [14.4, 12.6],              // 餐厅中央桌间走道
     rocketDance: [-7.3, 5.2],              // 火箭浣熊首遇：饮料区货架中间
     cageGate:   [-7.1, -11.2],             // 围笼门口（撬锁时追兵能围上来）
     /* 猎杀退守位：搜查完躲藏点之后往卖场另一头走，别在原地打转 */
@@ -585,7 +585,7 @@
   /* ====================================================================== */
   M.player = { spawn: [0, 13.6], yaw: 0, reportAt: [0, 10.6] };
   M.escape = { exit: [0, 52], archZ: 52, roadEnd: 62, scooter: [3.2, 0.55, 17.9], scooterYaw: 0 };
-  M.bossArena = { x: 0, z: 1.5, r: 9.5 };
+  M.bossArena = { x: M.spots.food[0], z: M.spots.food[1], r: 5.6 };
 
   /* ====================================================================== */
   /*  17. 实体碰撞体：除墙与门以外的所有固定家具。world.js 按这张表建模型，      */
@@ -636,6 +636,7 @@
     solid('lockerC', 4.5, -14.2, 4.95, -13.4, 'locker');
     solid('lockerB', 4.5, -15.1, 4.95, -14.3, 'locker');
     solid('sofa', 7.5, -15.8, 9.3, -15.0, 'sofa');
+    solid('teaCabinet', 8.93, -12.44, 9.30, -11.62, 'table');
     solid('loungeTable', 6.2, -15.5, 7.0, -14.9, 'table');
     solid('water', 8.93, -11.42, 9.37, -10.98, 'water');
     /* 老板办公室 */
@@ -667,6 +668,48 @@
   /* ====================================================================== */
   /*  18. 派生查询：区域名 / 区域 id / 区域中心                                 */
   /* ====================================================================== */
+  // 七夜共用站位。point 是物件所在位置，stand 是可步行的操作面，不能把人导航进台面。
+  M.stations = {};
+  function station(id, name, stand, point) {
+    var p = point || M.poi[id];
+    M.stations[id] = { id: id, name: name, stand: typeof stand === 'string' ? M.nodes[stand] : stand, point: p };
+  }
+  station('serviceDesk', '服务台', 'sv1', [M.serviceDesk.x+.12,1.24,M.serviceDesk.z+.08]);
+  station('directory', '入口导购牌', 'en4');
+  station('register', '二号收银机', M.spots.cashier);
+  station('stock', '后仓备货架', M.spots.stock);
+  station('palletA', '卸货托盘', 'dk2');
+  station('rollup', '卸货卷帘', [17.6, -14.3]);
+  station('handTruck', '卸货手推车', 'dk3');
+  station('freshSpill', '生鲜积水', [14.9, 3.8]);
+  station('aisleSpill', '饮料区积水', [-10.6, 1.5]);
+  station('freshScale', '生鲜电子秤', [16.5, 1.5]);
+  station('cctvDesk', '监控主机', 'cc1');
+  station('paMic', '广播话筒', 'cc2');
+  station('breaker2', '走廊配电箱', [-9.6, -8]);
+  station('lockerA', '更衣柜', 'lg1');
+  station('water', '饮水机', [8.4, -11]);
+  station('sofa', '休息室沙发', 'lg2');
+  station('bossDesk', '老板办公桌', 'of1');
+  station('bossPhone', '办公室电话', 'of3');
+  station('bossSafe', '财务柜', 'of2');
+  station('bossRoster', '值班表', [10.4, -10.5]);
+  station('bossPA', '总广播机柜', 'of3');
+  station('wcSink', '洗手池', [-3.1, -11.6]);
+  station('cageLock', '后仓围笼', M.spots.cageGate);
+  station('cageGun', '围笼陈列台', 'cage');
+  station('frontdoor', '超市正门', [0,14.1]);
+  station('scooter', '小电驴', [1.45, 17.7]);
+  station('cart', '购物车', 'en0', [-3.9, 0.95, 10.7]);
+  station('rocket', '饮料区音箱', [-7.3, 4.3], [M.spots.rocketDance[0], 0.8, M.spots.rocketDance[1]]);
+  station('freezerA', '冷柜控制器', [17.8, -4.7]);
+  station('dining', '餐厅取餐台', 'dn2', [18.95, 1.08, 12.6]);
+  station('bowl', '餐厅大碗面', [13.05, 12.6], [M.spots.food[0], 0.85, M.spots.food[1]]);
+  M.smokePartition={x:-4.28,z:-8,width:2.35,height:2.26};
+  station('fire', '消防箱', [-4.3, -8], [-4.25, 1.25, -9.1]);
+  station('exit', '门厅应急灯', 'en5', [2.65, 1.9, 15.6]);
+  station('van', '讨薪登记台', 'dk1', [17.6, 1.1, -13.2]);
+  M.shelves.forEach(function (s) { station(s.id, s.name, s.stand, s.item); });
   var ZONE_BY_ID = {};
   M.zones.forEach(function (z) {
     ZONE_BY_ID[z.id] = z;

@@ -20,14 +20,14 @@
 
   var host = null, agents = [], byId = {}, log = [], time = 0, started = false, schedT = 0;
   var trail = [], trailT = 0, playerSlow = 1, slowUntil = 0;
-  var soldiers = [], portals = [];
+  var soldiers = [], portals = [], portalSeq = 0;
   var convIndex = null, convSeq = 0;
   var _v3 = null;
 
   function data() { return NS.npcData || { chars: {}, schedule: [], convEffects: {} }; }
   function emit(ev, d) { if (host) host.emit(ev, d); }
   function dist(a, x, z) { return Math.hypot(a.x - x, a.z - z); }
-  function los(x0, z0, x1, z1) { return host.clearWalk(x0, z0, x1, z1, 0.04, false); }      // 视线：关着的门算挡
+  function los(x0, z0, x1, z1) { return !(host.W.shift&&host.W.shift.cutsSight(x0,z0,x1,z1))&&host.clearWalk(x0, z0, x1, z1, 0.04, false); }      // 视线：关着的门算挡
   function walk(x0, z0, x1, z1, r) { return host.clearWalk(x0, z0, x1, z1, r, true); }      // 走路：门可以推开
   function nodePos(name) { var p = host.WP[name]; return p ? { x: p[0], z: p[1] } : null; }
 
@@ -70,6 +70,7 @@
       var t = ts[i];
       if (t.hidden || t.downed) continue;
       var range = (s.sight || 8) * (t.crouch ? (s.crouchMul || 0.55) : 1) * (t.flashOn ? 1.25 : 1);
+      if (NS.director && NS.director.darkAt && NS.director.darkAt(t.x,t.z) && !t.flashOn) range *= 0.57;
       var d = dist(a, t.x, t.z);
       if (d < bd && seesPoint(a, t.x, t.z, range, s.fov || 2.2)) { bd = d; best = t; }
     }
@@ -114,9 +115,17 @@
   /* 沿路径走一步。返回 'arrived' / 'moving' / 'blocked' */
   function step(a, speed, dt) {
     if (!a.path) return 'arrived';
+    var affix=a.modeOwned&&NS.modes.waveAffix();
+    if(affix==='nitro'&&a.id!=='clown')speed*=1.18;
+    if(affix==='poodle_ambush'&&a.id==='poodle')speed*=1.27;
     while (a.pathI < a.path.length) {
       var t = a.path[a.pathI], dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz);
       if (d < 0.14) { a.pathI++; continue; }
+      if(affix==='wax_floor'&&speed>2.35&&time>(a.st.gripAt||0)&&Math.abs(angDiff(Math.atan2(dx,dz),a.yaw))>1.05){
+        a.st.gripAt=time+9;a.slipUntil=time+1.25;
+        emit('npc:slip',{id:a.id,x:a.x,z:a.z});
+        return 'moving';
+      }
       var st = Math.min(d, speed * dt), nx = a.x + dx / d * st, nz = a.z + dz / d * st;
       if (!walk(a.x, a.z, nx, nz, Math.min(0.28, a.radius * 0.85))) {
         a.stuck += dt;
@@ -275,16 +284,16 @@
     return { id: H.who === 'guard' ? 'guard' : 'monster', x: p.x, z: p.z, busy: H.state === 'chase' };
   }
   function rocketActor() {
-    var S = NS.Rocket && NS.Rocket.state(); if (!S || S.mode === 'shout') return null;
+    var S = NS.Rocket && NS.Rocket.state(); if (!S || S.mode === 'shout' || NS.Rocket.available && !NS.Rocket.available()) return null;
     return { id: 'rocket', x: S.x, z: S.z };
   }
   function meet(a, w) {
-    if (a.conv || time < (a.meetAt || 0)) return;
+    if (a.st.pursuing || a.st.warning || a.conv || time < (a.meetAt || 0)) return;
     a.meetAt = time + 0.5;
     var j, b;
     for (j = 0; j < agents.length; j++) {
       b = agents[j];
-      if (b === a || b.conv || !b.active) continue;
+      if (b === a || b.conv || !b.active || b.st.pursuing || b.st.warning) continue;
       if (Math.hypot(a.x - b.x, a.z - b.z) < 4.2 && tryConverse(a, b, w)) return;
     }
     var others = [huntActor(w), rocketActor()];
@@ -349,6 +358,8 @@
       o.dyn = true;
       if (o.prio === undefined) o.prio = 2;
     }
+    if(!o.shared)o.shared='npc-'+a.id+'-'+a.ints.length;
+    if(!o.range){o.range=2.4;o.rangeMul=1;}
     var it = host.addInt(o); a.ints.push(it); return it;
   }
 
@@ -356,7 +367,7 @@
      开场窗口内由 js/director.js 按现实对局时间接管（它负责把人带进场），这里只保留每秒一次的全局逻辑。 */
   function runSchedule() {
     var D = data(), G = host.G; if (!D.schedule) return;
-    if (!(NS.director && NS.director.active())) {
+    if (!NS.modes.state().night && !(NS.director && NS.director.active())) {
       for (var i = 0; i < D.schedule.length; i++) {
         var s = D.schedule[i], has = !!byId[s.id];
         if (!has && G.min >= s.from && G.min < s.to) {
@@ -365,7 +376,7 @@
         } else if (has && (G.min >= s.to || G.min < s.from - 0.01) && !byId[s.id].keep && !byId[s.id].modeOwned && !byId[s.id].directorOwned) despawn(s.id);
       }
     }
-    if (D.onTick) D.onTick(world());          // 角色数据每秒一次的全局逻辑（离场者返场、特殊事件）
+    if (D.onTick && !NS.modes.state().night) D.onTick(world());          // 角色数据每秒一次的全局逻辑（离场者返场、特殊事件）
   }
 
   /* ================= 事件（来自游戏其它部分） ================= */
@@ -434,7 +445,14 @@
     g.add(ring); g.add(disc); g.position.set(a.x, 1.05, a.z); g.rotation.y = a.yaw;
     host.scene.add(g);
     var p = { g: g, x: a.x, z: a.z, tx: tx, tz: tz, until: time + (o.dur || 20), by: a.id, used: false };
-    p.int = host.addInt({
+    p.uid=o.uid||'portal-'+(++portalSeq);
+    p.int = host.addInt({shared:p.uid,range:1.5,rangeMul:1,remote:function(actor){
+      if(p.used)return;
+      p.used=true;
+      NS.net.nightReply(actor.id,'换了一条走道','jump',[p.tx,p.tz]);
+      if(o.onUse)o.onUse();
+      emit('portal:use',{by:p.by,x:p.tx,z:p.tz});closePortal(p);
+    },
       key: 'E', pos: new THREE.Vector3(p.x, 1.05, p.z), prio: 3,
       near: function () { return !p.used && Math.hypot(host.P.x - p.x, host.P.z - p.z) < 1.5; },
       enabled: function () { return !p.used; },
@@ -442,7 +460,7 @@
       act: function () { usePortal(p, o); }
     });
     portals.push(p);
-    emit('portal:open', { by: a.id, x: a.x, z: a.z });
+    if(!o.uid)emit('portal:open', { by: a.id, x: a.x, z: a.z });
     return p;
   }
   function usePortal(p, o) {
@@ -464,9 +482,55 @@
   }
   function closePortal(p) {
     host.delInt(p.int);
-    host.scene.remove(p.g);
+    NS.disposeModel(p.g);
     var i = portals.indexOf(p); if (i >= 0) portals.splice(i, 1);
   }
+  function netFixtures() {
+    return {
+      portals:portals.map(function(p){return {id:p.uid,x:p.x,z:p.z,tx:p.tx,tz:p.tz,yaw:p.g.rotation.y,by:p.by,until:p.until};}),
+      soldiers:soldiers.map(function(s){return [s.g.position.x,s.g.position.z,s.g.rotation.y,s.until];})
+    };
+  }
+  function applyFixtures(data) {
+    if(!data||!NS.net.isGuestMatch())return;
+    portals.slice().forEach(function(p){if(!data.portals.some(function(v){return v.id===p.uid;}))closePortal(p);});
+    data.portals.forEach(function(v){
+      if(!portals.some(function(p){return p.uid===v.id;})){
+        openPortal({x:v.x,z:v.z,id:v.by,yaw:v.yaw},v.tx,v.tz,{uid:v.id,dur:v.until-time});
+      }
+    });
+    for(var j=soldiers.length-1;j>=0;j--){
+      var s=soldiers[j];
+      if(data.soldiers.some(function(v){return v[0]===s.g.position.x&&v[1]===s.g.position.z;}))continue;
+      NS.disposeModel(s.g);NS.nav.removeCollider(s.col);soldiers.splice(j,1);
+    }
+    data.soldiers.forEach(function(v){
+      var x=v[0],z=v[1];
+      if(soldiers.some(function(s){return s.g.position.x===x&&s.g.position.z===z;}))return;
+      var g=soldierMesh(),col=[x-0.32,z-0.32,x+0.32,z+0.32];
+      g.position.set(x,0,z);g.rotation.y=v[2];host.scene.add(g);NS.nav.addCollider(col);
+      soldiers.push({g:g,col:col,until:v[3]});
+    });
+  }
+  function syncActor(a,d) {
+    a.netStatus=d.status;a.alert=d.alert;a.actId=d.act||'';
+    a.st.stage=d.stage;a.st.found=!!d.found;a.anger=d.anger||0;a.cd=d.cd||{};
+    a.conv=d.talking?'remote':null;a.speed=d.speed||0;
+    if(d.payment&&!a.netOffer) {
+      a.netOffer=addInt(a,{key:'E',shared:'pay-'+a.id,range:2.1,rangeMul:1,
+        enabled:function(){return a.active&&!a.conv;},
+        near:function(){return dist(a,host.P.x,host.P.z)<2.1;},
+        label:function(){return '<b>E</b> 给卸货工 2 包棍母辣条';},act:function(){}});
+    }
+    if(!d.payment&&a.netOffer){
+      host.delInt(a.netOffer);
+      a.ints=a.ints.filter(function(o){return o!==a.netOffer;});
+      a.netOffer=null;
+    }
+    a.ints.forEach(function(o){if(o.dyn)o.pos.set(a.x,o.posY||1.15,a.z);});
+  }
+
+
   function updatePortals() {
     for (var i = portals.length - 1; i >= 0; i--) {
       var p = portals[i];
@@ -590,6 +654,7 @@
     var w = world(), i, j, a;
     if (NS.net && NS.net.isGuestMatch()) {
       agents.forEach(function (npc) { animate(npc, dt); });
+      portals.forEach(function(p){p.g.rotation.z+=dt*2;});
       return;
     }
     sampleTrail(dt);
@@ -611,6 +676,10 @@
       for (j = 0; j < a.ints.length; j++) if (a.ints[j].dyn) a.ints[j].pos.set(a.x, a.ints[j].posY || 1.15, a.z);
       host.openDoors(a.x, a.z);
       decay(a, dt);
+      if (NS.modes.state().night && NS.market.slippery && NS.market.slippery(a.x,a.z) && a.path && !a.st.spillCd) {
+        a.slipUntil=time+1.7;a.st.spillCd=time+8;emit('npc:slip',{id:a.id,x:a.x,z:a.z});
+      }
+      if(a.st.spillCd && time>a.st.spillCd)delete a.st.spillCd;
       // 踩到白色粘液陷阱 / 拖把湿滑区：讲师原地狂转、小丑与贵宾犬打滑硬直！
       if ((a.id === 'lecturer' || a.id === 'clown' || a.id === 'poodle') && NS.weapons && NS.weapons.checkTraps && NS.weapons.checkTraps(a.x, a.z)) {
         if (NS.audio && NS.audio.slipFall) NS.audio.slipFall(0);
@@ -648,7 +717,7 @@
         var d = {};
         Object.keys(a.d).forEach(function (k) { var v = a.d[k]; if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') d[k] = v; });
         return { id: a.id, x: a.x, z: a.z, yaw: a.yaw, wallet: a.wallet, anger: a.anger, fear: a.fear, rel: a.rel, cd: a.cd, d: d, cart: a.cart, visible: a.visible, st: a.st, active: a.active, keep: !!a.keep,
-          modeOwned: !!a.modeOwned, directorOwned: !!a.directorOwned, hp: a.hp, slime: a.slime, stunUntil: a.stunUntil, slipUntil: a.slipUntil };
+          mem:a.mem, targetId:a.targetId, modeOwned: !!a.modeOwned, directorOwned: !!a.directorOwned, hp: a.hp, slime: a.slime, stunUntil: a.stunUntil, slipUntil: a.slipUntil };
       })
     };
   }
@@ -659,13 +728,14 @@
     portals.slice().forEach(closePortal);
     playerSlow = 1; slowUntil = 0; trail = [];
     time = host.now(); schedT = 0; started = false;
+    data().rumor=0;data().antDone=false;
     if (!s || !s.agents) return;
     s.agents.forEach(function (r) {
       var a = spawn(r.id, { x: r.x, z: r.z, yaw: r.yaw }); if (!a) return;
       a.wallet = r.wallet || 0; a.anger = r.anger || 0; a.fear = r.fear || 0; a.rel = r.rel || {}; a.cd = r.cd || {}; a.cart = r.cart || [];
       a.visible = r.visible !== false; a.mood = moodOf(a);
       a.st = r.st || {}; a.active = r.active !== false; a.keep = !!r.keep;
-      a.modeOwned = !!r.modeOwned; a.directorOwned = !!r.directorOwned; a.hp = r.hp; a.slime = r.slime || 0;
+      a.mem=r.mem||a.mem; a.targetId=r.targetId||'mj'; a.modeOwned = !!r.modeOwned; a.directorOwned = !!r.directorOwned; a.hp = r.hp; a.slime = r.slime || 0;
       a.stunUntil = r.stunUntil || 0; a.slipUntil = r.slipUntil || 0;
       if (a.model) a.model.group.visible = a.visible;
       if (a.def.onRestore) a.def.onRestore(a, r.d || {}, world());
@@ -702,6 +772,7 @@
     rnd: rnd, rr: rr, pick: pick, clamp: clamp, angDiff: angDiff,
     dist: dist, dist2: function (a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }, los: los, walk: walk,
     seesPoint: seesPoint, seesPlayer: seesPlayer, hears: hears, remember: remember, lastSeen: lastSeen, trailAged: trailAged,
+    targets:getTargets, hurt:function(id,by,amount,kx,kz){return host.damageTarget(id,by,amount,kx,kz,false);},
     go: plan, step: step, face: face, say: say, sayAt: sayAt,
     relAdd: relAdd, angerAdd: angerAdd, fearAdd: fearAdd, moodOf: moodOf,
     onCd: function (a, k) { return (a.cd[k] || 0) > time; }, cd: function (a, k, sec) { a.cd[k] = time + sec; },
@@ -727,6 +798,7 @@
     force: function (id, act) { var a = byId[id]; return a ? force(a, act) : false; },
     say: function (id, line, o) { var a = byId[id]; return a ? say(a, line, o) : sayAt(line, posOf(id) ? posOf(id).x : 0, posOf(id) ? posOf(id).z : 0, o); },
     sayAt: sayAt, soldiers: summonSoldiers, portal: openPortal,
+    netFixtures:netFixtures,applyFixtures:applyFixtures,syncActor:syncActor,
     portalList: function () { return portals.map(function (p) { return { x: p.x, z: p.z, tx: p.tx, tz: p.tz, by: p.by, used: p.used, left: Math.round((p.until - time) * 10) / 10 }; }); },
     slow: function () { return playerSlow; }, seed: seed,
     stats: function () { return { agents: agents.length, soldiers: soldiers.length, portals: portals.length, trail: trail.length }; }

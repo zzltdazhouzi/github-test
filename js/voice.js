@@ -20,6 +20,44 @@
   var sub = { owner: null, queue: [] };
   var stats = { played: 0, silent: 0, skipped: 0, cooled: 0, preempted: 0 };
   var zones = null;
+  // Only transmit decisions about *which* line is spoken. Each listener mixes
+  // distance, direction, occlusion and subtitle range from their own position.
+  var utterances=[],spoken=0,received=0,day=0,prevTime=0,quietUntil=0;
+  function checkTime(){
+    var d=NS.time&&NS.time.state.day,t=now();
+    if(d!==day||prevTime>t+1){
+      day=d;lastSaid={};reactT={};quietUntil=0;utterances=[];
+    }
+    prevTime=t;
+  }
+  function inShift(){return !!(NS.modes&&NS.modes.state().night);}
+  function announce(req,ch,t){
+    var o=req.o;
+    if(!inShift()||!NS.net||!NS.net.inMatch()||NS.net.isGuestMatch()||req.char==='mj'||o.silent)return;
+    utterances.push({seq:++spoken,at:t,id:req.id,variant:req.variant,priority:req.prio,channel:ch.name,
+      x:o.x,z:o.z,filter:o.filter,gain:o.gain,range:o.maxD,zone:o.zone,area:o.zoneName,
+      subtitle:o.subtitle,creep:o.creep});
+    if(utterances.length>4)utterances.shift();
+  }
+  function speaking(){
+    return utterances.filter(function(line){return now()-line.at<.85&&line.at<=now();});
+  }
+  function listen(lines){
+    if(!Array.isArray(lines)||!NS.net.isGuestMatch())return;
+    lines.forEach(function(line){
+      if(!line||!Number.isSafeInteger(line.seq)||line.seq<=received||!V.lines[line.id])return;
+      received=line.seq;
+      var channel=['main','conv','react','ambient'].includes(line.channel)?line.channel:'main';
+      say(line.id,{variant:line.variant,prio:line.priority,channel:channel,force:true,noCooldown:true,
+        x:line.x,z:line.z,filter:line.filter,gain:line.gain,maxD:line.range,zone:line.zone,zoneName:line.area,
+        subtitle:line.subtitle,creep:line.creep});
+    });
+  }
+  function doorChime(x,z){
+    if(!host||!host.P)return;
+    var p=spatial(x,z,19,.42);
+    if(p.gain>.015)A.paChime({vol:p.gain,pan:p.pan,muffle:p.occ});
+  }
 
   function ctx() { return A.ctx(); }
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -89,6 +127,7 @@
     var L = V.lines[id];
     if (!L) return [];
     var key = keyOf(id), out = [];
+    if(manifestTried&&!manifestDone)return [];
     if (manifest) {
       var it = manifest.items[key];
       if (!it || !it.files) return [];
@@ -331,6 +370,7 @@
   }
   function start(ch, req) {
     var o = req.o, t = now();
+    announce(req,ch,t);
     var cur = {
       id: req.id, char: req.char, prio: req.prio, t0: t, dur: req.dur, parts: req.parts, o: o,
       x: o.x, z: o.z, maxD: o.maxD || V.defaults.maxD, wall: o.wall === undefined ? V.defaults.wall : o.wall,
@@ -339,21 +379,24 @@
     ch.cur = cur;
     lastSaid[req.id] = t;
     stats.played++;
+    if(inShift())quietUntil=Math.max(quietUntil,t+req.dur+(req.prio>=2?1.2:2.1));
     if (o.onStart) o.onStart(req.dur);                    // 字幕与口型从真正开口那一刻算起（排队中的台词不会提前出字幕）
     /* 只在能听见的范围内出字幕：站远了就别把别人的对话糊到屏幕底部。
        电话 / 对讲机 / 广播喇叭本来就是全店都能听到的，不按距离裁。 */
     var broadcast = o.filter === 'phone' || o.filter === 'intercom' || o.filter === 'speaker';
     var positioned = o.x !== undefined && o.z !== undefined;
     /* 12m 以内才出字幕：再远就是「听得见听不清」的距离，别把半层楼的闲聊糊到屏幕底部 */
-    var subRange = o.subRange || Math.min(12, cur.maxD);
+    var subRange = o.subRange || Math.min(req.prio>=2?13:9.5, cur.maxD);
+    if(positioned&&!broadcast&&host&&host.P&&req.prio<2)subRange*=1-.38*occlusion(o.x,o.z);
     var away = positioned && !broadcast && host && host.P && Math.hypot(o.x - host.P.x, o.z - host.P.z) > subRange;
     if (o.subtitle !== false && req.subText && !away) {
-      showSub(req.subText, req.dur, req.prio, o.creep, req.char, positioned ? { x: o.x, z: o.z, range: subRange * 1.25 } : null);
+      showSub(req.subText, req.dur, req.prio, o.creep, req.char, positioned && !broadcast ? { x: o.x, z: o.z, range: subRange * 1.25 } : null);
     }
     if (cur.silent) { stats.silent++; return cur; }
     var c = ctx();
     if (!c) return cur;
-    var positional = o.x !== undefined && o.z !== undefined && o.filter !== 'phone' && o.filter !== 'intercom';
+    var positional=positioned&&!broadcast;
+    cur.placed=positional;
     var sp = positional ? spatial(o.x, o.z, cur.maxD, cur.wall) : { gain: 1, pan: 0, occ: 0, rear: 0, d: 0, zone: 'default', sameZone: true };
     cur.sp = sp; cur.occT = t;
     if (positional && sp.gain <= 0.01) return cur;        // 太远：听不见，只有字幕 / 短信
@@ -392,7 +435,9 @@
     o = o || {};
     var L = V.lines[id];
     if (!L) return null;
+    checkTime();
     var t = now();
+    if(!o.filter&&L.filter)o=Object.assign({filter:L.filter},o);
     if (!o.noCooldown && L.cooldown > 0 && lastSaid[id] !== undefined && t - lastSaid[id] < L.cooldown) { stats.cooled++; return null; }
     if (L.ambient && !o.force && !hasAudio(id)) { stats.skipped++; return null; }   // 闲聊没素材就不出声也不出字幕
     var ch = chan(o.channel), f = pickVariant(id, o.variant);
@@ -409,6 +454,9 @@
     var subText = textOf(id, n);
     if (subText.indexOf('{zone}') >= 0) subText = subText.replace('{zone}', o.zoneName || '');
     var prio = o.prio === undefined ? (L.prio || 0) : o.prio;
+    if(inShift()&&prio<2&&!o.force&&t<quietUntil&&!o.onDone){
+      stats.cooled++;return null;
+    }
     var req = { id: id, char: L.char, prio: prio, parts: parts, dur: d, o: o, subText: subText, variant: n };
     var cur = ch.cur;
     if (cur && t < cur.t0 + cur.dur) {
@@ -426,7 +474,8 @@
   /* ---------- 每帧 ---------- */
   function update(dt) {
     if (!host) return;
-    var t = now();
+    checkTime();
+    var t = now(),mix=0;
     Object.keys(channels).forEach(function (name) {
       var ch = channels[name], cur = ch.cur;
       if (cur && t >= cur.t0 + cur.dur) {
@@ -435,12 +484,16 @@
         if (!ch.cur && ch.queue.length) start(ch, ch.queue.shift());
       }
       cur = ch.cur;
-      if (cur && cur.nodes.length && cur.x !== undefined) {
+      if (cur && cur.nodes.length && cur.placed) {
         if (t - cur.occT > 0.15) { cur.sp = spatial(cur.x, cur.z, cur.maxD, cur.wall); cur.occT = t; }   // 遮挡每 0.15s 重算一次
         else { var k = clamp(1 - Math.hypot(cur.x - host.P.x, cur.z - host.P.z) / cur.maxD, 0, 1), sp = cur.sp; sp.gain = k * k * (3 - 2 * k) * (1 - (1 - cur.wall) * sp.occ) * (1 - 0.1 * sp.rear); sp.pan = panOf(cur.x, cur.z); }
         cur.nodes.forEach(function (n) { applySpatial(n, cur, cur.sp, false); });
       }
+      if(cur&&cur.nodes.length&&cur.sp&&cur.sp.gain>.07){
+        mix=Math.max(mix,cur.prio>=2?2:1);
+      }
     });
+    A.setSpeechMix(mix);
     if (sub.owner && t >= sub.owner.until) {
       sub.owner = null;
       if (sub.queue.length) { var q = sub.queue.shift(); showSub(q.text, q.dur, q.prio, q.creep, q.char, q.pos); }
@@ -539,6 +592,7 @@
     Object.keys(channels).forEach(function (k) { stopCur(channels[k]); channels[k].queue.length = 0; });
     Object.keys(convs).forEach(function (k) { convs[k].cancelled = true; delete convs[k]; });
     sub.owner = null; sub.queue.length = 0;
+    utterances=[];quietUntil=0;A.setSpeechMix(0);
   }
   function stop(char) {
     Object.keys(channels).forEach(function (k) {
@@ -567,7 +621,9 @@
   function textOfLine(id, n) { return textOf(id, n || 1); }
 
   NS.voice = {
-    init: function (h) { host = h; },
+    init: function (h) { host = h; loadManifest(); },
+    speaking:speaking,listen:listen,doorChime:doorChime,
+    resetLink:function(){utterances=[];received=0;},
     preload: preload, update: update, say: say, busy: busy, queued: queued, mouth: mouth,
     stopAll: stopAll, stop: stop, pause: pause, resume: resume,
     dur: dur, has: hasAudio, text: textOfLine, sayText: function (id, n) { return sayOf(id, n || 1); },

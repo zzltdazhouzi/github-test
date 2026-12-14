@@ -8,6 +8,9 @@ var crypto = require('crypto');
 var ROOT = path.resolve(__dirname, '..');
 var PORT = Number(process.argv[2]) || 8000;
 var MIME = {
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.bin': 'application/octet-stream',
   '.html': 'text/html; charset=utf-8',
   '.js':   'application/javascript; charset=utf-8',
   '.css':  'text/css; charset=utf-8',
@@ -29,9 +32,9 @@ var lanServer = null;
 var lanAddress = '';
 var roomOpening = null;
 var roomGeneration = 0;
-var hostOnly = new Set(['start_match', 'state', 'hurt', 'rescued', 'hit_credit']);
+var hostOnly = new Set(['start_match', 'state', 'hurt', 'rescued', 'hit_credit', 'milkface']);
 var guestOnly = new Set(['cstate', 'interact', 'rescue', 'melee']);
-var shared = new Set(['fire', 'meme', 'milkface']);
+var shared = new Set(['fire', 'meme']);
 var seq = 0;
 
 function detectLanIPs() {
@@ -165,8 +168,9 @@ function request(req, res) {
   if (reqPath === '/') reqPath = '/index.html';
   var ext = path.extname(reqPath).toLowerCase();
   var cleanSegments = reqPath.split('/').every(function (part) { return part !== '..' && part !== '.'; });
-  var allowed = cleanSegments && (reqPath === '/index.html' || reqPath === '/three.min.js' ||
+  var allowed = cleanSegments && (reqPath === '/index.html' || reqPath === '/assets/ui/shift.css' || reqPath === '/three.min.js' ||
     /^\/js\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.js$/.test(reqPath) ||
+    /^\/assets\/models\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.(?:glb|gltf|bin|png|jpe?g|webp)$/i.test(reqPath) ||
     ((/^\/assets\/(?:tex|audio|voice)\/[a-z0-9_./-]+$/i.test(reqPath) ||
       (loopback(req.socket.remoteAddress) && /^\/assets\/voice_dev\/[a-z0-9_./-]+$/i.test(reqPath))) &&
       MIME[ext]));

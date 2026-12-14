@@ -778,7 +778,7 @@
   function mat(tag, solo) {
     var key = tag + (solo ? ':solo' : '');
     if (MATS[key]) return MATS[key];
-    var t = TEX[tag], m;
+    var t = TEX[tag === 'wcFloor' ? 'bathFloor' : tag], m;
     switch (tag) {
       case 'wall': m = phong({ map: t(), vertexColors: true, specular: 0x181818, shininess: 14 }); break;
       case 'floor': m = phong({ map: t(), vertexColors: true, specular: 0x5a5a5a, shininess: 70 }, 0.2); break;
@@ -786,7 +786,7 @@
       case 'conc': m = phong({ map: t(), vertexColors: true }); break;
       case 'concFloor': m = phong({ map: t(), vertexColors: true, specular: 0x101010, shininess: 10 }); break;
       case 'tile': m = phong({ map: t(), vertexColors: true, specular: 0x4a4a4a, shininess: 50 }, 0.08); break;
-      case 'bathFloor': m = phong({ map: t(), vertexColors: true, specular: 0x3a3a3a, shininess: 40 }, 0.12); break;
+      case 'wcFloor': case 'bathFloor': m = phong({ map: t(), vertexColors: true, specular: 0x3a3a3a, shininess: 40 }, 0.12); break;
       case 'metal': m = phong({ map: t(), vertexColors: true, specular: 0x6a6a6a, shininess: 46 }, 0.1); break;
       case 'paintMetal': m = phong({ map: TEX.metal(), vertexColors: true, specular: 0x24282e, shininess: 22 }); break;
       case 'dark': m = phong({ map: t(), vertexColors: true, specular: 0x222222, shininess: 22 }); break;
@@ -859,7 +859,7 @@
   /* 每种材质的世界 UV 密度：[u, v] = 每米多少个贴图周期 */
   var UVS = {
     wall: [1 / 8, 1 / 3.2], conc: [1 / 4, 1 / 3.2], floor: [1 / 2.4, 1 / 2.4], ceil: [1 / 2.4, 1 / 2.4],
-    concFloor: [1 / 3, 1 / 3], tile: [1 / 1.2, 1 / 1.2], bathFloor: [1 / 1.2, 1 / 1.2], asphalt: [1 / 4, 1 / 4],
+    concFloor: [1 / 3, 1 / 3], tile: [1 / 1.2, 1 / 1.2], bathFloor: [1 / 1.2, 1 / 1.2], wcFloor: [1 / 1.2, 1 / 1.2], asphalt: [1 / 4, 1 / 4],
     metal: [1, 1], dark: [1, 1], lam: [1, 1], plain: [1, 1], gloss: [1, 1],
     block: [1 / 1.5, 1 / 1.5], corr: [1 / 1.2, 1 / 2.4], rackB: [1 / 0.5, 1 / 2.4], rackO: [1 / 0.5, 1 / 2.4],
     rust: [1 / 0.6, 1 / 0.6], steel: [1, 1], shutter: [1 / 1.2, 1 / 1.2], pallet: [1 / 1.2, 1 / 1.2], wrap: [1 / 1.2, 1 / 1.2],

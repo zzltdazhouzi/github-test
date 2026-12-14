@@ -233,6 +233,7 @@
   /* ================= 关系 ================= */
   function addRel(v) { S.rel = clamp(S.rel + v, 0, CFG.rel.max); R.hudDirty = true; }
   function hourly() {
+    if(NS.modes&&NS.modes.state().night)return;
     var h = Math.floor(host.G.min / 60);
     if (S.lastHour === null || S.lastHour === undefined) { S.lastHour = h; return; }   // 第一次：以当前时钟为基准，不补扣（调试入口 / 旧存档都一样）
     if (h > S.lastHour) { S.lastHour = h; addRel(-CFG.rel.hourlyDecay); }
@@ -493,7 +494,7 @@
   function giveSnack() {
     if (S.mode === 'flee' || S.mode === 'shout') { host.sub('它现在顾不上你。'); return; }
     if (S.snacks <= 0) { host.sub('手里没有棍母辣条。'); return; }
-    S.snacks--; R.hudDirty = true;
+    if (!NS.market.spend(1,'给火箭的辣条')) return;
     var before = tier().id;
     addRel(CFG.rel.perSnack);
     setMode('talk');
@@ -515,7 +516,8 @@
   function takeSnack(s) {
     if (S.taken[s.id]) return;
     if (S.snacks >= CFG.snack.maxCarry) { host.sub('棍母辣条已经拿满了（' + CFG.snack.maxCarry + ' 包）。'); return; }
-    S.taken[s.id] = true; S.snacks++; R.hudDirty = true;
+    if (!NS.market.earn(1,'拾取辣条','snack:'+s.id)) return;
+    S.taken[s.id] = true;
     syncSnacks();
     host.A.click();
     host.sub('捡到一包棍母辣条（' + S.snacks + ' / ' + CFG.snack.maxCarry + '）', false, 2600);
@@ -525,19 +527,19 @@
     if (!n || S.rewarded[id]) return;
     S.rewarded[id] = true;
     if (S.snacks >= CFG.snack.maxCarry) { host.phone('火箭浣熊', '那包辣条我给你留着，下回记得来拿。'); return; }
-    S.snacks = Math.min(CFG.snack.maxCarry, S.snacks + n); R.hudDirty = true;
+    NS.market.earn(n,'火箭奖励','rocket:'+id);
     host.phone('火箭浣熊', '活儿干得不错。这包棍母辣条算我的，收银台底下拿的。');
   }
   function giveSnacks(n, why) {
-    S.snacks = Math.min(CFG.snack.maxCarry, (S.snacks || 0) + (n || 1));
-    R.hudDirty = true;
+    NS.market.earn(n || 1, why || '火箭赠送');
     paintHud();
     return S.snacks;
   }
   function rocketService(tierIdx) {
     var cost = tierIdx === 3 ? 3 : (tierIdx === 2 ? 2 : 1);
     if ((S.snacks || 0) < cost) { host.sub('棍母辣条不够（需要 ' + cost + ' 包）！', false, 2000); return false; }
-    S.snacks -= cost; R.hudDirty = true; paintHud();
+    if (!NS.market.spend(cost,'火箭支援')) return false;
+    paintHud();
     if (tierIdx === 1) {
       if (NS.npc && NS.npc.stunNearby) NS.npc.stunNearby(host.P.x, host.P.z, 18, 5);
       if (NS.modes && NS.modes.stunEnemies) NS.modes.stunEnemies(4.0);
@@ -552,7 +554,7 @@
 
   function registerInteractions() {
     var pos = new THREE.Vector3();
-    function near() { return distP() < 2.5 && !host.playerHidden(); }
+    function near() { return enabledTonight() && distP() < 2.5 && !host.playerHidden(); }
     function labelE() { return '<b>E</b> 跟它说话（' + tier().label + '）'; }
     function labelF() { return S.snacks > 0 ? '<b>F</b> 给它一包棍母辣条（还有 ' + S.snacks + ' 包）' : '<b>F</b> 给它棍母辣条（没有）'; }
     function labelG() {
@@ -562,11 +564,15 @@
       return '<b>G</b> 请它喊名字（' + why + '）';
     }
     function labelX() { return '<b>X</b> 劝它安静点'; }
-    INT.e = host.addInt({ key: 'E', pos: pos, near: near, enabled: function () { return true; }, label: labelE, act: talk });
-    INT.f = host.addInt({ key: 'F', pos: pos, near: near, enabled: function () { return S.snacks > 0; }, label: labelF, act: giveSnack });
-    INT.g = host.addInt({ key: 'G', pos: pos, near: near, enabled: function () { return true; }, label: labelG, act: function () { requestRescue('player'); } });
-    INT.x = host.addInt({ key: 'X', pos: pos, near: near, enabled: function () { return true; }, label: labelX, act: askQuiet });
-    INT.svc = host.addInt({
+    INT.e = host.addInt({ shared:'rocket-e', range:2.5,rangeMul:1,key: 'E', pos: pos, near: near, enabled: function () { return true; }, label: labelE, act: talk });
+    INT.f = host.addInt({ shared:'rocket-f', range:2.5,rangeMul:1,key: 'F', pos: pos, near: near, enabled: function () { return S.snacks > 0; }, label: labelF, act: giveSnack });
+    INT.g = host.addInt({ shared:'rocket-g', range:2.5,rangeMul:1,key: 'G', pos: pos, near: near, enabled: function () { return true; }, label: labelG, act: function () { requestRescue('player'); } });
+    INT.x = host.addInt({ shared:'rocket-x', range:2.5,rangeMul:1,key: 'X', pos: pos, near: near, enabled: function () { return true; }, label: labelX, act: askQuiet });
+    INT.svc = host.addInt({shared:'rocket-svc', range:2.6, rangeMul:1,
+      remote:function(actor){
+        var price=S.snacks>=3?3:2;
+        if(NS.market.spend(price,'浣熊支援'))NS.net.nightReply(actor.id,'浣熊送来了补给',price===3?'boost':'supply');
+      },
       key: 'E', pos: pos, prio: 4,
       near: function () { return distP() < 2.6 && !host.playerHidden() && !!(NS.weapons && NS.weapons.state && NS.weapons.state().unlocked); },
       enabled: function () { return !!(NS.weapons && NS.weapons.state && NS.weapons.state().unlocked) && (S.snacks || 0) >= 2; },
@@ -576,7 +582,7 @@
     INT.pos = pos;
     MAP.snacks.forEach(function (s) {
       var v = new THREE.Vector3(s.x, s.y + 0.05, s.z);
-      INT['s_' + s.id] = host.addInt({
+      INT['s_' + s.id] = host.addInt({shared:'snack-'+s.id,
         key: 'E', pos: v, range: 2.3, angle: 1.05,
         enabled: function () { return !S.taken[s.id]; },
         label: function () { return '<b>E</b> 捡起棍母辣条'; },
@@ -596,6 +602,8 @@
     if (!S.met && distP() < 4.2 && host.clearWalk(S.x, S.z, host.P.x, host.P.z, 0.05, true)) {
       S.met = true; S.metT = t; R.hudDirty = true;          // 第一次见面有明确记忆（走近看见它就算相遇，不强制对话）
     }
+    var n=NS.modes.state().night;
+    if(n&&NS.time.state.day===2&&!n.done.meet)return;
     if (S.intel && t > S.intel.until) S.intel = null;          // 过期就撤下，不留幽灵情报
     var obs = perceive();
     noteIntel(obs);
@@ -681,8 +689,21 @@
     }
     R.animT += dt;
   }
+  function enabledTonight() {
+    var ms = NS.modes && NS.modes.state();
+    return !ms || !ms.night || NS.time.state.day >= 3 || !!ms.night.done.tape;
+  }
   function update(dt) {
     if (!host) return;
+    if (model) model.group.visible = enabledTonight();
+    if (!enabledTonight() && !R.mutedShift) { audio.musicStop(); R.mutedShift=true; host.setRadioDuck(0); }
+    if (R.mutedShift && enabledTonight()) { R.mutedShift=false; if (S.mode==='dance') audio.musicStart(MAP.spots.dance.speaker); }
+    if (speaker) speaker.visible = enabledTonight();
+    if (!enabledTonight()) {
+      if (R.hudDirty) { paintHud(); R.hudDirty=false; }
+      return;
+    }
+    if (NS.net.isGuestMatch()) { animate(dt); INT.pos.set(S.x,0.7,S.z);return; }
     audio.preload();
     var on = visibleOnScreen();
     R.visT = on ? 0 : R.visT + dt;
@@ -763,9 +784,26 @@
   }
 
   NS.Rocket = {
+    available:enabledTonight,
+    guide:function(stand){
+      if(!enabledTonight()||S.mode==='flee'||S.mode==='mischief'||S.mode==='shout')return false;
+      planTo(stand[0],stand[1]);setMode('wander');S.stayUntil=now()+13;return true;
+    },
+    mischief:function(){return enabledTonight()&&S.mode!=='mischief'&&startMischief();},
     init: init, update: update, snapshot: snapshot, restore: restore, onOver: onOver, onPause: onPause,
     onTaskDone: onTaskDone, monsterLine: monsterLine, afterRescue: afterRescue,
     /* 调试 / 自动化验证用 */
+    enabledTonight:enabledTonight,
+    network:function(){
+      return {x:S.x,z:S.z,yaw:S.yaw,mode:S.mode,snacks:S.snacks,rel:S.rel,met:S.met,taken:S.taken,intel:S.intel,
+        quietUntil:S.quietUntil,cdUntil:S.cdUntil,protectUntil:S.protectUntil};
+    },
+    applyNetwork:function(d){
+      if(!d)return;
+      var dirty=S.snacks!==d.snacks||S.rel!==d.rel||S.met!==d.met;
+      Object.assign(S,d);syncSnacks();
+      if(dirty)paintHud();
+    },
     state: function () { return S; },
     runtime: function () { return R; },
     model: function () { return model; },

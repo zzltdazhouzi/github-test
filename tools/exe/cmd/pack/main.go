@@ -148,7 +148,7 @@ func buildAssetsZip(rootDir, outPath string) (int, int64, error) {
 			switch ext {
 			case ".jpg", ".jpeg", ".png", ".webp", ".mp3", ".ogg", ".wav":
 				return addFile(rel, false)
-			case ".json", ".txt", ".css", ".svg":
+			case ".glb", ".gltf", ".bin", ".json", ".txt", ".css", ".svg":
 				return addFile(rel, true)
 			}
 			return nil

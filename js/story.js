@@ -32,24 +32,24 @@
       defeated: '胖小丑全身糊满白奶滑倒求饶，爆出了【正门总控 & 电瓶车钥匙】！'
     },
     affixes: [
-      { id: 'nitro',   name: '全员加速',     desc: '轮椅哥装上氮气瓶，喷火漂移过弯，全员移速加快！' },
-      { id: 'sale',    name: '67 大促销',    desc: '全店商品疯狂掉落制造声响，魔性甩卖大喇叭循环轰炸，辣条翻倍！' },
-      { id: 'thanos',  name: '灭霸心情不好', desc: '灭霸每 20 秒随机打响指，让周围商品/弹匣里的几发奶弹凭空消失！' },
-      { id: 'blackout', name: '停电摸黑',    desc: '全店跳闸一片漆黑，只能靠手电筒和声源辨位（紧张感拉满！）' },
-      { id: 'infinite', name: '奶弹管够',    desc: '霰弹枪无限弹药但后坐力翻倍，全员化身喷奶炮台！' },
-      { id: 'ducks',   name: '全员讨薪',     desc: '大禹治水鸭暴走找人要三千月薪，轰倒掉落大量棍母辣条！' },
-      { id: 'wax_floor', name: '全场打蜡超滑', desc: '全店地板打蜡，轮椅讲解师与追兵过弯滑成一片！' },
-      { id: 'poodle_ambush', name: '复读狗大军', desc: '贵宾犬高频贴脸复读“我等着你回来”进行搞笑偷袭！' }
+      { id: 'nitro',   name: '夜跑团',     desc: '全员脚程加快。注意讲师的转弯和店长的助跑。' },
+      { id: 'sale',    name: '67 大促销',    desc: '班费里多了 4 包辣条，黑市休息时记得用。' },
+      { id: 'thanos',  name: '少了两份', desc: '开场盘点。身上的奶弹超过两份，会少两份。' },
+      { id: 'blackout', name: '停电摸黑',    desc: '店灯熄灭了。按 T 打开手电，听脚步判断来人。' },
+      { id: 'infinite', name: '奶弹管够',    desc: '本波奶弹无限，镜头震动加倍。' },
+      { id: 'ducks',   name: '讨薪日',     desc: '卸货工也来了。他正找店长讨回欠薪。' },
+      { id: 'wax_floor', name: '刚打过蜡', desc: '追兵快速拐弯时会打滑。试试绕过货架。' },
+      { id: 'poodle_ambush', name: '守株待客', desc: '贵宾犬在通道守候，扑出来时跑得更快。' }
     ],
     shopItems: [
-      { id: 'ammo',    name: '补满白色粘液弹',   cost: 2, desc: '立刻将当前武器弹药与备弹补满' },
-      { id: 'heal',    name: '全队满血稳住',     cost: 3, desc: '恢复全队体力/生命，解除减速与糊脸' },
+      { id: 'ammo',    name: '补满随身奶弹',   cost: 2, desc: '给正在使用的道具补货，已满时不能购买。' },
+      { id: 'heal',    name: '值班医务包',     cost: 3, desc: '全队心态恢复至 100，每人再领一件围裙。' },
       { id: 'upgrade', name: '战术弹仓扩容',     cost: 4, desc: '霰弹装弹量 +2，装填速度 +30%' },
       { id: 'super',   name: '解锁：双管超级奶喷', cost: 6, desc: '一次射出 14 颗浓稠白奶弹丸，击退翻倍！' },
       { id: 'sausage', name: '解锁：高压红肠发射器', cost: 8, desc: '发射弹跳红肠炮弹，落地炸出范围粘液与红肠！' },
-      { id: 'mop',     name: '解锁：超级拖把近战', cost: 3, desc: '右键/切拖把横扫，近距离无消耗击飞小怪与士兵！' },
-      { id: 'shoes',   name: '买防滑工作鞋',     cost: 3, desc: '免疫奶渍打滑，移动速度 +15%' },
-      { id: 'trap',    name: '买强力奶渍陷阱',   cost: 2, desc: '获得 2 个陷阱（按 H/提示布置），滑倒追兵 3 秒！' }
+      { id: 'mop',     name: '领用拖把', cost: 3, desc: '按 V 切换。挥动能推开身边的追兵，无需补给。' },
+      { id: 'shoes',   name: '轻便工作鞋',     cost: 3, desc: '基础步速提高 16%，累计最多提高 60%。' },
+      { id: 'trap',    name: '奶渍陷阱',   cost: 2, desc: '带走两份。按 U 布置，追兵踩中会打滑。' }
     ],
     memes: [
       { key: '1', id: 'mj_meme_67',       label: '67！',           text: '67！67！67！' },

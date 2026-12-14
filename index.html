@@ -385,8 +385,31 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 .lan-btn:hover{border-color:#ffd54f;color:#ffd54f}
 .peer-chip{display:inline-block;padding:3px 8px;margin:4px 4px 0 0;border-radius:999px;background:rgba(110,224,194,.14);border:1px solid rgba(110,224,194,.35);font-size:12px;color:#b6f7e3}
 </style>
+<style>
+[hidden]{display:none!important}
+#shift-close{position:fixed;inset:0;z-index:115;display:grid;place-items:center;background:rgba(5,13,16,.81);pointer-events:auto;overflow:auto}
+#shift-close article{width:min(90vw,450px);padding:32px 30px;background:#eee9d8;color:#1c2827;font:15px/1.9 "Microsoft YaHei",sans-serif;box-shadow:0 14px 45px #0006}
+#shift-stamp{font:bold 13px/2 Consolas,"Microsoft YaHei";letter-spacing:2px;border-bottom:1px dashed #56645d}
+#shift-title{font-size:32px;margin:16px 0}
+#shift-close p{border-top:1px dashed #56645d;padding:22px 0 18px;margin-top:14px}
+#shift-close button{background:#16463e;color:#fff;border:0;cursor:pointer;font:inherit;font-weight:700;padding:10px 15px;width:100%;margin:3px 0}
+#shift-close #shift-lobby{background:transparent;color:#364841}
+#shift-terminal{position:fixed;z-index:52;left:50%;top:45%;transform:translate(-50%,-50%);width:min(85vw,530px);padding:22px 26px;background:#10201feb;border-left:5px solid #f2c168;color:#fff;font:16px/1.65 "Microsoft YaHei";text-align:left;box-shadow:0 15px 45px #0005;pointer-events:none}
+#shift-terminal small{color:#afc6bd;letter-spacing:2px}
+#shift-question{font-weight:bold;margin:12px 0}
+#shift-options div{padding:6px 10px;color:#fae4a5;border-top:1px solid #89ac9955}
+#shift-options .short{color:#c98476}
+#stock-load{display:grid;align-content:center;justify-content:center;gap:14px;position:fixed;inset:0;z-index:10001;background:#0d201f;color:#c4d0c9;letter-spacing:.16em;font:13px 'Microsoft YaHei'}#stock-load b{font:italic 900 56px Arial;color:#f4d492}#stock-load b span{font:bold 30px 'Microsoft YaHei';color:#f5f2d9}#stock-load progress{width:240px;accent-color:#d4b46d;height:7px}
+#shift-screen{display:flex;justify-content:space-around;padding:16px;margin:16px 0;background:#172c26;box-shadow:inset 0 1px 8px #0007;border:1px solid #407765;color:#b8ffb6;font:bold 34px Consolas,monospace;font-variant-numeric:tabular-nums}
+#shift-screen span{white-space:pre;text-align:center;font:18px/1.9 'Microsoft YaHei'}#shift-screen .off{color:#9c9e99}#shift-screen .on{color:#a1f09c;text-shadow:0 0 9px #69e98499}
+#shift-tape{position:absolute;bottom:12vh;left:50%;transform:translateX(-50%);padding:12px 21px;color:#c4efcf;background:#091512e8;border-left:4px solid #edac62;min-width:min(72vw,410px);max-width:92vw;font:16px/1.7 'Microsoft YaHei';white-space:pre-line}
+.night-mode #clocksub{color:#f1dfbe;letter-spacing:1px}
+.night-mode:has(#shift-terminal:not([hidden])) #prompt{display:none}
+</style>
+<link rel="stylesheet" href="assets/ui/shift.css">
 </head>
 <body>
+<div id="stock-load"><b>67 <span>超市</span></b><progress id="art-meter" max="1" value="0"></progress><span id="art-label">开店准备</span></div>
 <canvas id="c"></canvas>
 <div id="vignette" class="layer"></div>
 <div id="lines" class="layer"></div>
@@ -406,21 +429,29 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
   <div id="hurt-dir"></div>
   <div id="clock">00:00</div>
   <div id="clocksub">67超市 · 夜班暴走</div>
-  <div id="tasks"><div class="hd">当前目标</div><div id="tasklist"></div></div>
+  <div id="zone-now"></div>
+  <div id="tasks">
+    <div class="hd"><span id="task-head">本班任务</span><span id="task-range"></span></div>
+    <div id="night-work" hidden></div><div id="tasklist"></div>
+    <div id="job-pin" hidden></div><div id="task-tip"></div><div id="task-offer"></div>
+  </div>
+  <div id="way" hidden><i></i><span></span></div>
+  <div id="people"></div>
+  <div id="relock" hidden>点击画面接管视角　·　也可以按住左键拖动</div>
+  <div id="carry-tag"></div><div id="damage-name"></div>
   <div id="boss-hud">
     <div id="boss-phase-txt">胖小丑老板 420/420</div>
     <div class="bar-wrap"><div id="boss-hp-fill"></div></div>
     <div class="bar-wrap slime"><div id="boss-slime-fill"></div></div>
   </div>
-  <div id="key-nav"></div>
-  <canvas id="minimap" width="220" height="180" aria-label="小地图"></canvas>
+  <canvas id="minimap" width="396" height="324" aria-label="小地图"></canvas>
   <div id="wave-hud"><span id="wave-txt">第 1 波</span></div>
   <div id="scooter-hud"><div>小电驴极速跑路中（W加速 · A/D转向 · V切视角 · 空格喇叭）</div><div id="scooter-bar"><div id="scooter-fill"></div></div></div>
   <div id="rescue-hud"><span id="rescue-txt">倒地救援倒计时 20s</span></div>
   <div id="cross"></div>
   <div id="hitmarker">✕</div>
   <div id="hitpop"></div>
-  <div id="hp-hud"><div id="hp-txt">心态 / HP 100/100</div><div id="hp-bar"><div id="hp-fill"></div></div></div>
+  <div id="hp-hud"><div id="guard-count"></div><div id="hp-txt">心态 / HP 100/100</div><div id="hp-bar"><div id="hp-fill"></div></div></div>
   <div id="prompt"></div>
   <div id="holdbar"><i></i></div>
   <div id="coach"><span class="ck"></span><span class="ct"></span><span class="cd"></span></div>
@@ -433,9 +464,7 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
     <div><span id="ammo-cnt">6/6</span> <span id="ammo-res">备弹 18</span></div>
     <div id="ammo-switch">V 切换 · R 换弹 · U 牛奶陷阱</div>
   </div>
-  <div id="keys">
-    <b>WASD</b>移动 &nbsp; <b>Shift</b>跑 &nbsp; <span id="keys-gun" style="display:none"><b>左键</b>开火 &nbsp; <b>R</b>换弹 &nbsp; <b>V</b>切武器 &nbsp; </span><b>E</b>互动/救人 &nbsp; <b>F</b>躲藏 &nbsp; <b>G</b>火箭救场 &nbsp; <b>B</b>表情轮盘 &nbsp; <b>T</b>手电 &nbsp; <b>N</b>小地图 &nbsp; <b>P</b>跳过带班 &nbsp; <b>Esc</b>暂停
-  </div>
+  <div id="keys"><b>Tab</b>楼层图　<b>Q</b>手机　<b>H</b>操作<span id="keys-gun" style="display:none">　<b>R</b>装填</span></div>
 </div>
 
 <div id="affix-card"><div id="affix-name"></div><div id="affix-desc"></div></div>
@@ -449,49 +478,53 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 
 <div id="shop">
   <div class="modal-card">
-    <h2>火箭黑市军火铺（波间休整）</h2>
+    <div class="till-head">67　员工通道　/　波间整备</div>
+    <h2>浣熊的夜间补给单</h2>
     <div class="shop-top"><span id="shop-snacks">当前棍母辣条：0 包</span><span id="shop-timer">20s 后关闭黑市</span></div>
     <div class="shop-grid" id="shop-items"></div>
-    <button class="btn" id="shop-skip" type="button">立刻准备就绪</button>
+    <button class="btn" id="shop-skip" type="button">结账，选择去留　→</button>
   </div>
 </div>
 
 <div id="extract">
   <div class="modal-card" style="max-width:460px;text-align:center">
-    <h2>火箭浣熊：走还是留？</h2>
-    <p style="margin:12px 0 18px;color:#c9d5ce">黑市整备完毕！第 3 波起每三波出现胖小丑老板，你也可以现在直接踹门骑小电驴跑路结算！</p>
+    <div class="till-head" id="extract-time">67　后门　/　15 s</div><h2>走还是留？</h2>
+    <p style="margin:12px 0 18px;color:#c9d5ce">每三波，店长亲自清场。现在骑车离开可以结算，倒计时结束会继续守店。</p>
     <div style="display:flex;gap:12px;justify-content:center">
-      <button class="btn" id="extract-stay" type="button">继续死磕下一波</button>
-      <button class="btn" id="extract-go" type="button" style="background:#ffd54f;color:#111">立即踢门骑电驴撤离！</button>
+      <button class="btn" id="extract-stay" type="button">继续守店</button>
+      <button class="btn" id="extract-go" type="button" style="background:#ffd54f;color:#111">骑车撤离</button>
     </div>
   </div>
 </div>
 
 <div id="awards">
   <div class="modal-card">
-    <h2>全员逃脱！67超市大胜利！</h2>
+    <div class="till-head" id="departure-ticket">67　离店回执</div>
+    <h2>全员撤离</h2>
     <p id="awards-sub" style="color:#c9d5ce;margin-top:4px"></p>
     <div class="awards-grid" id="awards-list"></div>
+    <details id="daybook" hidden><summary>查看七夜工时和决定</summary><ol></ol></details>
     <div style="display:flex;gap:12px;justify-content:center;margin-top:12px">
       <button class="btn" id="awards-replay" type="button">再疯一把</button>
-      <button class="btn btn-muted" id="awards-menu" type="button">返回大厅切换模式</button>
+      <button class="btn btn-muted" id="awards-menu" type="button">返回大厅</button>
     </div>
   </div>
 </div>
 
 <div id="cctvlabels" class="layer" data-channel="0" data-page="0">
-  <div class="cl" data-feed="1">CAM 01 收银台</div>
-  <div class="cl" data-feed="2">CAM 02 货架区</div>
-  <div class="cl" data-feed="3">CAM 03 大门</div>
-  <div class="cl" data-feed="4">CAM 04 仓库</div>
-  <div class="cl" data-feed="5">CAM 05 生鲜区</div>
-  <div class="cl" data-feed="6">CAM 06 冷冻区</div>
-  <div class="cl" data-feed="7">CAM 07 后区通道</div>
+  <div class="cl" data-feed="1">CAM 01 入口</div>
+  <div class="cl" data-feed="2">CAM 02 收银区</div>
+  <div class="cl" data-feed="3">CAM 03 粮油区</div>
+  <div class="cl" data-feed="4">CAM 04 中央促销</div>
+  <div class="cl" data-feed="5">CAM 05 休闲食品</div>
+  <div class="cl" data-feed="6">CAM 06 生鲜区</div>
+  <div class="cl" data-feed="7">CAM 07 员工通道</div>
   <div class="cl" data-feed="8">CAM 08 卸货区</div>
+  <div id="shift-tape" hidden></div>
   <div class="rec"><span class="rec-dot">● REC</span><span id="cctv-time">00:00</span></div>
   <div class="exit">
-    <span class="quad-controls">1–4 放大单路 · 5–8 新翼 · R 翻页</span>
-    <span class="single-controls">1–4 切换 · 5–8 新翼 · 0 四分屏 · A / D 转动镜头</span>
+    <span class="quad-controls">1–8 选择机位 · R 翻页</span>
+    <span class="single-controls">1–8 切换 · 0 四分屏 · A / D 转动镜头</span>
     <span>E / Esc 关闭</span>
   </div>
 </div>
@@ -502,31 +535,66 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
   <div id="ph-body"></div>
 </div>
 
-<div id="rules">
-  <h2>夜班工作清单</h2>
-  <div class="rsub">67超市 24H</div>
-  <ol></ol>
-  <div class="rclose">按 H 收起</div>
+<div id="rules" data-page="map">
+  <header><b>67 超市</b><strong id="floor-area"></strong><span>Tab 楼层图　 H 操作　 再按收起</span></header>
+  <div id="floor-layout">
+    <canvas id="floor-map" width="1320" height="1080" aria-label="超市楼层图"></canvas>
+    <section><h2>当班工单</h2><strong id="floor-goal"></strong>
+      <p id="floor-jobs"></p><p id="floor-clue"></p><p id="floor-proof"></p><p id="floor-links"></p>
+      <footer><b>◆</b> 当前目标　<i>◆</i> 可选工作<br>隐　躲藏点　　补　牛奶补给<br>Q 翻查消息　 Z 切换工单　 J 看支线</footer>
+    </section>
+  </div>
+  <div id="floor-help">
+    <section><h2>上班须知</h2>
+      <p>W A S D 移动　 鼠标转身　 Shift 跑</p>
+      <p>对准物品按 E。有进度条就按住，完成前别走开。</p>
+      <p>F 躲进柜子或离开　 Ctrl 蹲下　 C 切换蹲姿</p>
+      <p>T 手电　 Q 查线索　 N 小地图开关</p>
+      <p>根据监控画面按 1–8 切换，空格留证，E 退出。</p>
+      <p>P 跳过带班　 M 静音　 Esc 暂停</p>
+    </section>
+    <section><h2>临时情况</h2>
+      <p>黄色路线避开固定障碍。遇到追兵，绕过高货架再躲。站着不动也会被手电照到。</p>
+      <p>携带货物会减速。辣条是全班的班费，花掉以前和队友商量好。</p>
+      <p>G 呼叫火箭　B 表情　靠近队友按 Y 交货，按 E 救援</p>
+      <p>有装备后，左键使用，右键瞄准，R 装填，V 切换，U 铺奶渍。</p>
+      <p>撤离时 W 加速，A / D 转向，空格按喇叭。</p>
+    </section>
+  </div>
 </div>
 
 <div id="receipt"></div>
 <div id="note"></div>
 <div id="bars"></div>
+<section id="shift-terminal" hidden>
+  <small>67 SUPER　/　值班终端</small>
+  <div id="shift-question"></div><div id="shift-options"></div>
+  <small id="shift-keys">数字键选择　·　E 取消</small>
+</section>
+<section id="shift-close" hidden>
+  <article><header id="shift-stamp"></header><h2 id="shift-title"></h2>
+  <div id="shift-balance"></div><div id="shift-total"></div><div id="shift-kept"></div><div id="shift-equipment"></div><div id="shift-result"></div>
+  <p id="shift-lore"></p><button id="shift-next" type="button"></button>
+  <button id="shift-lobby" type="button">返回大厅</button><small id="shift-save"></small></article>
+</section>
 <div id="cs-sub"></div>
 <div id="cs-skip">按 E 跳过</div>
 
 <div id="start" class="screen menu-screen">
   <div class="menu-content">
-    <div class="shift-label"><i aria-hidden="true"></i>67超市 24H <time>00:00</time></div>
-    <h1>夜班</h1>
+    <div class="shift-label"><i aria-hidden="true"></i>24 小时营业　 /　 00:00 — 06:00</div>
+    <h1><span>夜班</span><em>67<small>超市</small></em></h1>
     <p class="intro" id="start-intro"></p>
     <div class="menu-actions">
       <div class="mode-group">
-        <button class="mode-btn on" data-mode="story" type="button">故事大乱斗（5幕）</button>
-        <button class="mode-btn" data-mode="endless" type="button">无尽黑市波次</button>
+        <button class="mode-btn on" data-mode="nights" type="button">七夜异变</button>
+        <button class="mode-btn" data-mode="story" type="button">五幕快速班</button>
+        <button class="mode-btn" data-mode="endless" type="button">无尽波次</button>
       </div>
-      <button class="menu-action" id="gobtn" type="button">打卡发车（开玩！）</button>
-      <label class="coach-opt"><input id="opt-skip-coach" type="checkbox">老手：跳过带班提示（局内按 P 也能随时跳过）</label>
+      <button class="menu-action" id="continue-night" hidden type="button"></button>
+      <button class="menu-action" id="gobtn" type="button">开始第一夜</button>
+      <label class="coach-opt"><input id="opt-skip-coach" type="checkbox">跳过带班提示　·　游戏中可按 P 跳过</label>
+      <details class="menu-details" id="team-panel" name="start-tools"><summary>联机值班　<small>2–4 人</small></summary>
       <div class="lan-box">
         <div><b>局域网 / Radmin VPN 联机（最多 4 人）</b> · 本机地址：<code id="lan-ip">检测中...</code> <button class="lan-btn" id="btn-lan-copy" type="button">复制地址</button></div>
         <div class="lan-row">
@@ -548,7 +616,7 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
         </div>
         <div id="lan-status" style="color:#ffd54f;margin-top:6px">单人模式（未开启联机）</div>
         <div id="lan-peers"></div>
-      </div>
+      </div></details>
       <div class="diff-row">
         <span>班次难度</span>
         <div class="diff-group">
@@ -635,6 +703,9 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 <script src="js/story.js"></script>
 <script src="js/textures.js"></script>
 <script src="js/surface.js"></script>
+<script src="js/vendor/gltf-loader.js"></script>
+<script src="js/model-files.js"></script>
+<script src="js/model-bank.js"></script>
 <script src="js/world/lighting.js"></script>
 <script src="js/world/navigation.js"></script>
 <script src="js/world/zone-batch.js"></script>
@@ -654,15 +725,25 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 <script src="js/rocket-audio.js"></script>
 <script src="js/npc-core.js"></script>
 <script src="js/npc-data.js"></script>
+<script src="js/night-actors.js"></script>
 <script src="js/failshow.js"></script>
 <script src="js/market.js"></script>
+<script src="js/night-book.js"></script>
+<script src="js/night-terminals.js"></script>
+<script src="js/shift-delivery.js"></script>
+<script src="js/nights.js"></script>
+<script src="js/boss.js"></script>
 <script src="js/modes.js"></script>
+<script src="js/shift-coop.js"></script>
 <script src="js/net.js"></script>
 <script src="js/opening.js"></script>
 <script src="js/rocket.js"></script>
+<script src="js/night-events.js"></script>
 <script src="js/director.js"></script>
 <script src="js/onboarding.js"></script>
 <script src="js/tension.js"></script>
+<script src="js/shift-floor.js"></script>
+<script src="js/wayfinding.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

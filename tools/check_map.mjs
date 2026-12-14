@@ -98,6 +98,19 @@ M.jobs.forEach((j) => {
 });
 if (nav.zoneCount() !== M.zones.length) fail(`导航只认出 ${nav.zoneCount()} 个区域，应为 ${M.zones.length}`);
 
+// 同时验证行走面和交互面。旧图只检查了半径 0.30 的 NPC，玩家半径是 0.32。
+for (const [id, s] of Object.entries(M.stations)) {
+  if (!s.stand || !s.point) { fail('缺站位或目标 ' + id); continue; }
+  const [x,z] = s.stand, [px,,pz] = s.point;
+  if (![x,z,px,pz].every(Number.isFinite) || !inWalk(x,z) || insideSolid(x,z,0.32)) fail('玩家站位无效 ' + id + ' ' + s.stand);
+  if (!names.some(k => !nav.blocked(x,z,...M.nodes[k],.32,open))) fail('玩家走不到 ' + id);
+  if (Math.hypot(x-px,z-pz) > 2.55) fail('无法交互 ' + id);
+}
+for (const [x,z] of [M.spots.food, M.spots.bossStand, [M.bossArena.x,M.bossArena.z]]) {
+  if (M.zoneAt(x,z)?.id !== 'dining' || insideSolid(x,z,.32)) fail('餐厅领域越界或卡桌 ' + [x,z]);
+}
+console.log('七夜操作面 ' + Object.keys(M.stations).length + ' 处，含餐厅领域');
+
 /* 6. 区域矩形必须铺满建筑且互不重叠（采样点避开矩形边界） */
 const EPS = 0.013;
 for (let x = -20.7; x <= 20.7; x += 0.5) {

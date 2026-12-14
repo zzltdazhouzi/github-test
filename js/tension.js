@@ -11,6 +11,34 @@
   var NS = (window.NS = window.NS || {});
   var host = null, A = null;
   var acc = 0, nextAt = 0, last = null, log = [];
+  var footsteps={},stepAt=0,lastCall=null,heardAt=-1,duckUntil=0;
+  function nearbyPatrol(ms){
+    if(!ms.night||ms.night.closed||ms.act!==1||!NS.npc||acc<stepAt)return;
+    stepAt=acc+.15;
+    var best=null;
+    NS.npc.list().forEach(function(a){
+      var id=a.id;
+      if(!a.active||!a.visible||!['poodle','guard','lecturer','duck'].includes(id))return;
+      var loc=footsteps[id]||(footsteps[id]={x:a.x,z:a.z,cd:0}),r=NS.npc.status(a);
+      var alarm=r.attitude==='hostile'||r.attitude==='alert';
+      var moved=Math.hypot(loc.x-a.x,loc.z-a.z);
+      var start=alarm&&!loc.alert;
+      loc.x=a.x;loc.z=a.z;loc.alert=alarm;
+      if(!start&&(loc.cd>acc||moved<.12)||!alarm&&id==='duck')return;
+      var sp=NS.voice.spatial(a.x,a.z,alarm?15:10,.43);
+      if(sp.gain<.054)return;
+      var weight=sp.gain+(alarm ? .6:0)+(start?1:0);
+      if(best&&best.weight>=weight)return;
+      best={id:id,loc:loc,weight:weight,alarm:alarm,start:start,sp:sp};
+    });
+    if(!best||!best.start&&acc<duckUntil)return;
+    var sp=best.sp;
+    best.loc.cd=acc+(best.alarm?1.65:5.8);
+    duckUntil=acc+1.28;
+    nextAt=Math.max(nextAt,acc+4);
+    lastCall={id:best.id,at:acc,pan:sp.pan,occ:sp.occ,alarm:best.alarm};
+    A.patrolCue(best.id,{pan:sp.pan,muffle:sp.occ,vol:sp.gain*(best.alarm?1:.57)});
+  }
 
   /* min：这一档压迫强度下才允许出现；w：相对权重 */
   var KINDS = [
@@ -24,9 +52,15 @@
 
   function level() {
     var ms = NS.modes && NS.modes.state ? NS.modes.state() : null;
-    if (!ms || !ms.active || ms.mode !== 'story') return 0;
+    if (!ms || !ms.active || ms.mode === 'endless') return 0;
     if (host.G.hunt || host.G.invHunt || ms.boss.on) return 0;      // 猎杀 / Boss 自己就有脚步和音乐，不叠
     if (ms.hasGun || ms.act >= 3) return 0;
+    if (ms.night) {
+      var d=NS.time.state.day,x=ms.night.director;
+      if (ms.night.closed || d<2) return 0;
+      return Math.min(0.96, [0,0,0.26,0.33,0.57,0.59,0.63,0.72][d]+(x?x.heat*0.032:0)+
+        (NS.director.darkAt(host.P.x,host.P.z)?0.13:0)+(ms.hp<40?0.22:0));
+    }
     if (NS.director && NS.director.active && NS.director.active()) return 0;
     return ms.act === 1 ? 0.3 : 0.85;
   }
@@ -53,6 +87,7 @@
         var n = M.nodes[names[i]], dx = n[0] - P.x, dz = n[1] - P.z, d = Math.hypot(dx, dz);
         if (d < 6 || d > (pass === 0 ? 19 : 15)) continue;
         if (pass === 0 && host.clearWalk(n[0], n[1], P.x, P.z, 0.04, false)) continue;   // 第一轮：必须在视线之外
+        if (pass && (dx*bx+dz*bz)/d < 0.15) continue;
         var sp = NS.voice.spatial(n[0], n[1], 22, 0.4);
         if (sp.gain < 0.14) continue;                                                    // 听不见就白演了
         var s = (dx * bx + dz * bz) / d + Math.random() * 0.8;                            // 越在背后分越高
@@ -82,6 +117,8 @@
     else if (kind === 'pa') { dur = pa(lv) || 2; }
     last = { kind: kind, at: +acc.toFixed(1), x: spot.x, z: spot.z, gain: +sp.gain.toFixed(3), occ: +sp.occ.toFixed(2), dur: +dur.toFixed(1) };
     log.push(last);
+    var ms=NS.modes.state();
+    if(ms.night)ms.night.distant={kind:kind,at:NS.time.state.realSec,x:spot.x,z:spot.z,dur:dur};
     if (log.length > 24) log.shift();
     if (NS.bus && NS.bus.emit) NS.bus.emit('tension:event', last);
     return true;
@@ -89,9 +126,27 @@
 
   function update(dt) {
     if (!host || !A || !(dt > 0)) return;
-    if (NS.net && NS.net.isGuestMatch && NS.net.isGuestMatch()) return;      // 客人只听主机同步过来的东西
-    acc += dt;
+    acc+=dt;
+    var ms=NS.modes.state();
+    if(ms&&ms.night)nearbyPatrol(ms);
+    if(NS.net&&NS.net.isGuestMatch&&NS.net.isGuestMatch()){
+      var sig=ms&&ms.night&&ms.night.distant;
+      if(!sig||sig.at===heardAt||Math.abs(NS.time.state.realSec-sig.at)>1.35)return;
+      heardAt=sig.at;
+      if(sig.kind==='pa'){A.paChime({vol:.58,broken:true});return;}
+      var sp=NS.voice.spatial(sig.x,sig.z,16,.45);
+      if(sp.gain<.04)return;
+      var o={pan:sp.pan,vol:sp.gain*.76,muffle:sp.occ};
+      if(sig.kind==='steps')A.farSteps(5,o);
+      if(sig.kind==='wheel')A.wheelRoll(sig.dur,o);
+      if(sig.kind==='creak')A.creak(o);
+      if(sig.kind==='thud')A.farThud(o);
+      return;
+    }
     var lv = level();
+    if(ms.night&&(host.G.cctvOpen||NS.modes.nights.choosing()||ms.night.pa&&ms.night.pa.until>NS.time.state.realSec||lastCall&&lastCall.alarm&&acc-lastCall.at<4)){
+      nextAt=Math.max(nextAt,acc+4);return;
+    }
     if (lv <= 0) { nextAt = 0; return; }
     if (!nextAt) nextAt = acc + 6 + Math.random() * 6;                         // 刚进入压迫期：先给几秒安静
     if (acc < nextAt) return;
@@ -99,13 +154,13 @@
     nextAt = acc + (kind && fire(kind, lv) ? (9 + Math.random() * 9) / (0.4 + lv) : 5);
   }
 
-  function reset() { acc = 0; nextAt = 0; last = null; log = []; }
+  function reset() {footsteps={};stepAt=0;lastCall=null;heardAt=-1;duckUntil=0;acc = 0; nextAt = 0; last = null; log = []; }
 
   NS.tension = {
     init: function (h) { host = h; A = h && h.A; reset(); },
     update: update,
     reset: reset,
     level: level,
-    state: function () { return { level: level(), nextIn: nextAt ? +(nextAt - acc).toFixed(1) : -1, last: last, count: log.length, log: log.slice() }; }
+    state: function () { return { level: level(), patrol:lastCall, nextIn: nextAt ? +(nextAt - acc).toFixed(1) : -1, last: last, count: log.length, log: log.slice() }; }
   };
 })();

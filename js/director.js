@@ -186,6 +186,7 @@
   }
 
   function update() {
+    if (NS.nightEvents && NS.modes.state().night) { NS.nightEvents.tick(); return; }
     if (!active()) return;
     if (st.t0 < 0) { st.t0 = now(); note('director', 'start'); }
     var w = NS.npc.world(), list = cast(), e = elapsed();
@@ -215,7 +216,9 @@
   }
 
   NS.director = {
-    init: function (h) { host = h; st = fresh(); },
+    init: function (h) { host = h; st = fresh(); if (NS.nightEvents) NS.nightEvents.init(h); },
+    darkAt:function(x,z){return NS.nightEvents&&NS.nightEvents.darkAt(x,z);},
+    situation:function(){return NS.nightEvents.describe();},
     update: update,
     active: active,
     elapsed: elapsed,

@@ -3,13 +3,14 @@
   'use strict';
   var NS = (window.NS = window.NS || {});
   var Story = NS.story || {};
-  var host = null;
+  var host = null, nights;
   var reportDesk, register, guestCanReport = false;
   var REPORT_RANGE = 3.2, CHALLENGE_RANGE = 3.2;
 
   var st = {
     active: false,
-    mode: 'story',       // 'story' | 'endless'
+    mode: 'story',       // nights 七夜 / story 快速班 / endless 无尽
+    run: null, night: null,
     act: 1,              // 故事模式 1..5
     actT: 0,
     cageOpen: false,
@@ -37,8 +38,7 @@
       maxHp: 420,
       slime: 0,
       shield: false,
-      shockCd: 4.5,
-      throwCd: 5.0,
+      action: 'idle', mark: null, until: 0,
       stunUntil: 0,
       weakUntil: 0,
       surrendered: false,
@@ -73,8 +73,7 @@
     }
   };
 
-  var shockRings = [];
-  var bossProjectiles = [];
+  var bossFight = null;
   var scooterObstacles = [];
   var riderMesh = null;
   var initialState = JSON.stringify(st);
@@ -82,38 +81,56 @@
   function isGuest() { return NS.net && NS.net.isGuestMatch(); }
 
   function panelOpen() {
-    return st.finished || (st.active && !isGuest() && st.mode === 'endless' &&
+    return st.finished || !!(st.night && st.night.closed) || (st.active && !isGuest() && st.mode === 'endless' &&
       !st.scooterOn && (st.endless.phase === 'shop' || st.endless.phase === 'extract'));
   }
 
   function $(id) { return document.getElementById(id); }
 
-  function damagePlayer(amount, by, doSplash) {
-    if (!st.active || panelOpen() || !host || (NS.net && NS.net.isDowned())) return false;
-    var nowT = host.now ? host.now() : 0;
-    if (nowT < st.invulnUntil) return false;
-    if (st.buffs.armor > 0) {
-      st.buffs.armor--;
-      st.invulnUntil = nowT + 1.0;
-      if (host.toast) host.toast('防弹围裙抵挡了一次重击！');
-      return false;
+  // 单人、房主与房主维护的同伴共用防护和扣血判定。返回值区分免伤、挡下和实际受伤。
+  function impact(target,amount) {
+    if (!st.active || panelOpen() || !host || isGuest() || target.downed || target.hp<=0) return 0;
+    var t=host.now();
+    if (t<(target.invulnUntil||0) || (target===st && host.G.noCatch)) return 0;
+    var armor=target===st?st.buffs:target;
+    if(armor.armor>0) {
+      armor.armor--;
+      target.invulnUntil=t+1;
+      return -1;
     }
-    if (host.G && host.G.noCatch) return false;
-    st.invulnUntil = nowT + 0.9;
-    st.hp = Math.max(0, st.hp - (amount || 20));
+    target.invulnUntil=t+0.9;
+    var before=target.hp,level=host.difficulty?host.difficulty():'normal';
+    var raw=Number.isFinite(amount)&&amount>0?amount:20;
+    var damage=Math.max(1,Math.round(raw*(level==='easy' ? .65:level==='hard'?1.22:1)));
+    target.hp=Math.max(0,target.hp-damage);
+    var dealt=before-target.hp,n=st.night;
+    if(n&&NS.time.state.day===7&&st.run.unlock.icePack&&!n.usedIce&&target.hp>0&&target.hp<=60){
+      n.usedIce=true;
+      target.hp=Math.min(100,target.hp+20);
+      var msg='昨晚的冰袋派上用场了 · 心态 +20';
+      if(target===st)host.toast(msg);else NS.net.nightReply(target.id,msg);
+      host.emit('night:ice',{to:target.id||'mj'});
+    }
+    return dealt;
+  }
+  function damagePlayer(amount, by, doSplash) {
+    if (NS.net && NS.net.isDowned())return false;
+    var applied=impact(st,amount);
+    if(applied<0&&host.toast)host.toast('围裙挡住了一次撞击');
+    if(applied<=0)return false;
+    amount=applied;
     if (host.G) host.G.shake = Math.max(host.G.shake || 0, 0.28);
     if (doSplash && NS.slimeFX) NS.slimeFX.splashScreen(0.55, 2.0);
     /* 打击感：红色边缘 + 方向楔形 + 血条脉冲 + 闷响。攻击者位置能拿到就朝它转。 */
     if (host.hurt) {
       var src = by && NS.npc && NS.npc.get ? NS.npc.get(by) : null;
-      host.hurt(amount || 20, src ? src.x : undefined, src ? src.z : undefined);
+      host.hurt(amount,src&&src.x,src&&src.z,by);
     }
     syncHud();
     if (st.hp <= 0) {
       if (host.caught) host.caught(by || 'clown');
       return true;
     }
-    if (host.toast) host.toast('受到攻击 -' + Math.round(amount) + ' HP（剩余 ' + Math.ceil(st.hp) + '）');
     return true;
   }
 
@@ -141,9 +158,8 @@
         var sf = $('boss-slime-fill'); if (sf) sf.style.width = slPct + '%';
         var bt = $('boss-phase-txt');
         if (bt) {
-          var pLabel = st.boss.phase === 1 ? 'P1 · 巡逻召唤讲师' : (st.boss.phase === 2 ? 'P2 · 67餐厅领域(减伤盾)' : 'P3 · 红温狂暴');
-          if (st.boss.shield) pLabel += ' [掀翻拌面破防!]';
-          bt.textContent = '胖小丑老板 ' + Math.ceil(st.boss.hp) + '/' + st.boss.maxHp + ' · ' + pLabel;
+          bt.textContent = '胖小丑　' + Math.ceil(st.boss.hp) + ' / ' + st.boss.maxHp + '　' + bossFight.label();
+          bh.dataset.action=st.boss.action;
         }
       }
     }
@@ -173,47 +189,6 @@
       var hpf = $('hp-fill'); if (hpf) hpf.style.width = Math.max(0, Math.min(100, (st.hp / st.maxHp) * 100)) + '%';
       var hpt = $('hp-txt'); if (hpt) hpt.textContent = '心态 / HP ' + Math.ceil(st.hp) + '/' + st.maxHp;
     }
-    var kn = $('key-nav');
-    if (kn) {
-      var showNav = st.active && !st.finished && st.hasKey && !st.scooterOn && host && host.P;
-      kn.classList.toggle('show', !!showNav);
-      if (showNav) {
-        var tgtX = st.doorKicked ? -2.35 : 0, tgtZ = st.doorKicked ? 7.35 : 5.85;
-        var distM = Math.round(Math.hypot(tgtX - host.P.x, tgtZ - host.P.z));
-        var fx = -Math.sin(host.P.yaw), fz = -Math.cos(host.P.yaw), dx = tgtX - host.P.x, dz = tgtZ - host.P.z;
-        var deg = Math.round(Math.atan2(fx * dz - fz * dx, fx * dx + fz * dz) * 180 / Math.PI);     // 目标相对视线的方位角，屏幕顺时针为正
-        var html = '<span style="display:inline-block;transform:rotate(' + deg + 'deg)">↑</span> ' +
-          (st.doorKicked ? '🛵 冲向门外小电驴（距 ' : '🔑 钥匙到手！冲向正门踹开（距 ') + distM + 'm）';
-        if (kn._h !== html) { kn._h = html; kn.innerHTML = html; }
-      }
-    }
-  }
-
-  /* ================= 冲击波视觉特效 ================= */
-  function spawnShockwave(x, z) {
-    if (!host || !host.THREE || !host.scene) return;
-    var THREE = host.THREE;
-    var geo = new THREE.RingGeometry(0.45, 0.85, 32);
-    geo.rotateX(-Math.PI / 2);
-    var mat = new THREE.MeshBasicMaterial({ color: 0xff5a2a, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
-    var mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, 0.08, z);
-    host.scene.add(mesh);
-    shockRings.push({ mesh: mesh, r: 0.8, life: 1.0, ox: x, oz: z });
-    if (NS.audio && NS.audio.bossShockwave) NS.audio.bossShockwave();
-  }
-  function updateShockwaves(dt) {
-    for (var i = shockRings.length - 1; i >= 0; i--) {
-      var sr = shockRings[i];
-      sr.life -= dt * 1.15;
-      sr.r += dt * 11.5;
-      sr.mesh.scale.set(sr.r, 1, sr.r);
-      sr.mesh.material.opacity = Math.max(0, sr.life * 0.85);
-      if (sr.life <= 0) {
-        NS.disposeModel(sr.mesh);
-        shockRings.splice(i, 1);
-      }
-    }
   }
 
   /* ================= 故事模式五幕切换 ================= */
@@ -222,8 +197,11 @@
     delTask('act_work'); delTask('act_cage'); delTask('act_boss'); delTask('act_escape');
     var info = Story.acts && Story.acts[n];
     var title = info ? info.name : ('第' + n + '幕');
-    if (host && host.toast) host.toast(title);
+    if (host && host.toast && !st.night) host.toast(title);
 
+    if (st.night && n > 1) {
+      delTask('shift_job'); nights.refresh(true);
+    }
     if (n === 1) {
       if (NS.audio && NS.audio.bgm) NS.audio.bgm('shift');
       setTask('act_work', '第一幕：完成两项工作后，到老板办公室汇报', false);
@@ -287,49 +265,8 @@
 
   /* ================= Boss 战核心 ================= */
   function startBoss(scale) {
-    var s = scale || 1;
-    st.boss.on = true;
-    st.boss.phase = 1;
-    st.boss.maxHp = Math.round(420 * s);
-    st.boss.hp = st.boss.maxHp;
-    st.boss.slime = 0;
-    st.boss.shield = false;
-    st.boss.shockCd = 5.0;
-    st.boss.throwCd = 5.0;
-    st.boss.stunUntil = 0;
-    st.boss.weakUntil = 0;
-    st.boss.surrendered = false;
-    st.boss.spawnedKey = false;
     delTask('act_cage');
-    setTask('act_boss', '第四幕：击败胖小丑老板！（P1/3）', true);
-    if (NS.audio && NS.audio.bgm) NS.audio.bgm('boss');
-    var tkB = [];
-    ensureEnemyReady('clown', { zone: 'promo', taken: tkB });       // Boss 站在卖场中央促销广场（bossArena）
-    ensureEnemyReady('lecturer', { zone: 'promo', taken: tkB });
-    if (NS.voice) NS.voice.say('clown_boss_p1', { prio: 4, force: true });
-    if (host && host.sub) host.sub('Boss 战开始！小丑摇来了轮椅讲师！注意走位喷他一脸过期牛奶！', false, 5000);
-    syncHud();
-  }
-
-  function enterBossPhase(p) {
-    if (st.boss.phase === p) return;
-    st.boss.phase = p;
-    if (p === 2) {
-      st.boss.shield = true;
-      st.boss.shockCd = 3.0;
-      setTask('act_boss', 'Boss P2：掀翻67大碗面破除减伤领域！', true);
-      if (NS.market && NS.market.startDomain) NS.market.startDomain(true);
-      if (NS.voice) NS.voice.say('clown_boss_p2', { prio: 4, force: true });
-      if (host && host.sub) host.sub('67餐厅领域展开！躲开大喇叭冲击波，去按 E 掀翻大碗面破盾！', false, 5500);
-    } else if (p === 3) {
-      st.boss.shield = false;
-      if (NS.market && NS.market.domainOn()) NS.market.applyDomain(null);
-      setTask('act_boss', 'Boss P3：红温狂暴！补上最后一击让他交钥匙！', true);
-      if (NS.voice) NS.voice.say('clown_boss_p3', { prio: 4, force: true });
-      if (host && host.sub) host.sub('小丑老板彻底红温！讲师与保安一起压上，趁机连喷！', false, 5000);
-      if (host && host.startGuardAssist) host.startGuardAssist();
-    }
-    syncHud();
+    bossFight.begin(scale);
   }
 
   function finishBoss() {
@@ -337,8 +274,8 @@
     st.boss.surrendered = true;
     st.boss.on = false;
     st.boss.shield = false;
-    bossProjectiles.forEach(function (bp) { NS.disposeModel(bp.mesh); });
-    bossProjectiles = [];
+    bossFight.clean();
+    host.emit('boss:defeated', { cycles:st.boss.cycles, seconds:host.now()-st.boss.started });
     if (host && host.endHunt) host.endHunt();
     if (NS.market && NS.market.domainOn()) NS.market.applyDomain(null);
     if (host && host.setSpeed && !(NS.net && NS.net.inMatch())) {
@@ -376,27 +313,8 @@
       st.stats.hits++;
       if (hit.sausage) st.stats.sausageHits++;
     }
+    if (id === 'clown' && st.boss.on && !st.boss.surrendered) return bossFight.hit(a,hit);
     NS.npc.hitAgent(a, hit);
-
-    if (id === 'clown' && st.boss.on && !st.boss.surrendered) {
-      var nowT = host ? host.now() : 0;
-      var mul = st.boss.shield ? 0.45 : (nowT < st.boss.weakUntil ? 2.0 : 1.0);
-      var dmg = (hit.damage || 12) * mul;
-      st.boss.hp = Math.max(0, st.boss.hp - dmg);
-      st.boss.slime = Math.min(1, st.boss.slime + (hit.slime || 0.08));
-      if (st.boss.slime >= 1.0) {
-        st.boss.slime = 0;
-        st.boss.hp = Math.max(0, st.boss.hp - 25);
-        st.boss.stunUntil = (host ? host.now() : 0) + 2.5;
-        if (host && host.toast) host.toast('Boss 粘液打滑摔倒！僵直 2.5 秒！');
-      }
-      var ratio = st.boss.hp / st.boss.maxHp;
-      if (ratio <= 0) { finishBoss(); }
-      else if (ratio <= 0.34 && st.boss.phase < 3) { enterBossPhase(3); }
-      else if (ratio <= 0.67 && st.boss.phase < 2) { enterBossPhase(2); }
-      syncHud();
-      return { type: 'boss', label: nowT < st.boss.weakUntil ? '破防暴击!' : '粘液轰Boss!' };
-    }
 
     if (st.mode === 'endless' && (id === 'lecturer' || id === 'poodle')) {
       a.hp = (a.hp || 60) - (hit.damage || 15);
@@ -413,57 +331,28 @@
   }
 
   function tickClown(a, w, dt, moveTo, N) {
-    if (!st.active) return false;
-    var nowT = w.time;
-    if (nowT < st.boss.stunUntil || st.boss.surrendered) {
-      a.pose = 'slip'; a.speed = 0;
-      return false;
-    }
-    var target = N.targetNear ? N.targetNear(a.x, a.z) : { id: 'mj', x: w.P.x, z: w.P.z };
-    if (!target) { a.pose = 'idle'; return false; }
-
-    var spd = 2.4;
-    if (st.boss.on) {
-      spd = st.boss.phase === 3 ? 3.55 : (st.boss.phase === 2 ? 2.75 : 2.95);
-      if (st.endless.affix && st.endless.affix.id === 'nitro') spd *= 1.12;
-    } else if (st.act === 2 || st.act === 3) {
-      spd = 2.85;
-    }
-
-    moveTo(a, target.x, target.z, spd, dt);
-    a.pose = 'chase'; a.alert = true;
-
-    // 阶段 1/2/3 大喇叭音波攻击 + 阶段 3 抛掷巨型奶罐红肠弹
-    if (st.boss.on) {
-      st.boss.shockCd -= dt;
-      if (st.boss.shockCd <= 0) {
-        st.boss.shockCd = st.boss.phase === 3 ? 5.5 : (st.boss.phase === 2 ? 7.0 : 9.0);
-        spawnShockwave(a.x, a.z);
-        host.playersList().forEach(function (p) {
-          var dp = Math.hypot(p.x - a.x, p.z - a.z);
-          if (p.downed || dp >= 7.5) return;
-          var scale = 6.5 / Math.max(0.5, dp);
-          host.damageTarget(p.id, 'clown', 15, (p.x - a.x) * scale, (p.z - a.z) * scale, false);
-        });
-      }
-      if (st.boss.phase >= 3 && host && host.THREE && host.scene) {
-        st.boss.throwCd -= dt;
-        if (st.boss.throwCd <= 0) {
-          st.boss.throwCd = 5.0;
-          var pm = new host.THREE.Mesh(new host.THREE.SphereGeometry(0.18, 10, 8), new host.THREE.MeshBasicMaterial({ color: 0xfff8e6 }));
-          pm.position.set(a.x, 1.3, a.z);
-          host.scene.add(pm);
-          var dxP = target.x - a.x, dzP = target.z - a.z, lenP = Math.max(1, Math.hypot(dxP, dzP));
-          bossProjectiles.push({ mesh: pm, vx: dxP / lenP * 11, vy: 4.5, vz: dzP / lenP * 11, life: 2.4 });
+    if (!st.active) return true;
+    if (st.boss.surrendered || st.act === 5) { a.pose = 'slip'; a.speed = 0; return false; }
+    if (st.boss.on) return bossFight.tick(a, w, dt, moveTo, N);
+    var target=N.seesPlayer(a,w) && N.targets().find(function(p){return p.id===a.targetId;});
+    if (target) {
+      a.d.last={x:target.x,z:target.z,t:w.time};
+      if (N.dist(a,target.x,target.z)<1.35) {
+        a.pose='talk'; a.speed=0;
+        if(!a.d.warn){a.d.warn=w.time+0.75; host.A.beep();}
+        else if(w.time>a.d.warn) {
+          host.damageTarget(target.id,'clown',17,2*(target.x-a.x),2*(target.z-a.z),false);
+          a.d.warn=w.time+2.2;
         }
+        return false;
       }
     }
-
-    var grabD = Math.hypot(target.x - a.x, target.z - a.z);
-    if (grabD < 1.25 && !target.hidden && !target.downed) {
-      var scale = 5 / Math.max(0.3, grabD);
-      host.damageTarget(target.id, 'clown', 25, (target.x - a.x) * scale, (target.z - a.z) * scale, true);
-    }
+    a.d.warn=0;
+    var last=a.d.last, p=st.hasGun?NS.marketData.spots.cashier:NS.marketData.stations.stock.stand;
+    var search=last && w.time-last.t<5?last:{x:p[0],z:p[1]};
+    a.alert=!!target;
+    if(N.dist(a,search.x,search.z)>0.5){moveTo(a,search.x,search.z,target?2.85:1.8,dt);a.pose='chase';}
+    else {a.speed=0;a.yaw+=dt*1.4;a.pose='idle';}
     return false;
   }
 
@@ -478,7 +367,7 @@
     }
     if (NS.audio && NS.audio.doorKick) NS.audio.doorKick();
     if (host && host.toast) host.toast('铁笼门撬开了！快拾取里面的 M870 散弹枪！');
-    if (!isGuest() && st.mode === 'story' && st.act < 3) setAct(3);
+    if (!isGuest() && st.mode !== 'endless' && st.act < 3) setAct(3);
   }
 
   function pickupGun() {
@@ -490,22 +379,25 @@
     if (NS.audio) {
       if (NS.audio.shotgunPump) NS.audio.shotgunPump();
       /* 拿到枪的那一刻把「被追」的压抑整个换掉：音乐换成推进感，心跳和低频压迫退场 */
-      if (NS.audio.bgm && !isGuest() && st.mode === 'story' && !st.boss.on) NS.audio.bgm('armed');
+      if (NS.audio.bgm && st.mode !== 'endless' && !st.boss.on) NS.audio.bgm('armed');
       if (NS.audio.setHeart) NS.audio.setHeart(0);
       if (NS.audio.setDread) NS.audio.setDread(0);
     }
     if (host && host.toast) host.toast('获得 M870 过期牛奶喷！左键开火 · R换弹 · B表情');
     if (!isGuest()) {
-      if (st.mode === 'story' && st.act < 3) setAct(3);
+      if (st.mode !== 'endless' && st.act < 3) setAct(3);
+      if (st.night) host.saveNight();
       if (st.mode === 'story') host.checkpoint();
     }
   }
 
   function canOpenCage() {
-    return !st.cageOpen && (!st.active || st.mode !== 'story' || st.act >= 2);
+    return !st.cageOpen && (st.mode === 'endless' || st.act === 2 || st.act === 3);
   }
 
   function evaluateStoryTransitions(ctx) {
+    if (ctx.mode === 'nights') return ctx.day === 7 && ctx.active && ctx.act === 3 && ctx.playerZone === 'cashier' &&
+      ctx.hasGun && !ctx.bossOrDomainActive && ctx.storyFlags.challenged ? 4 : 0;
     if (ctx.mode !== 'story' || !ctx.active || ctx.day !== 1 || !ctx.tutorialDone) return 0;
     /* 汇报只看「两件活干完没有」——目标栏写的就是这一句，不该再藏一条「必须干满 12 分钟」的时间门槛，
        否则玩家会站在办公室里不知道该干什么。 */
@@ -586,12 +478,13 @@
   }
 
   function mountScooter() {
-    if (st.scooterOn || st.finished) return;
+    if (st.scooterOn || st.finished || host.G.caughtBy || host.G.over) return;
     if (!st.hasKey) {
       if (host && host.toast) host.toast('先取得撤离资格，再启动小电驴！');
       return;
     }
     if (!st.doorKicked) kickDoor();
+    if(NS.net&&NS.net.boardTogether&&!isGuest()) NS.net.boardTogether();
     st.scooterOn = true;
     st.scooterDist = 0;
     st.scooterSpeed = 5.5;
@@ -727,6 +620,8 @@
 
   function finishEscape() {
     if (st.finished) return;
+    if ((!isGuest() && st.hp<=0) || host.G.over || host.G.caughtBy) return;
+    if (st.night) nights.complete();
     st.finished = true;
     st.scooterOn = false;
     if (NS.net) NS.net.publishState();
@@ -747,6 +642,28 @@
       if (ps.length > 1) {
         list[1] = { title: '铁血拉人侠', name: ps[1].name || '蜘蛛侠队友', val: '救起次数 ' + st.stats.rescues };
       }
+    }
+    var ending=st.run && st.run.ending, heading=el.querySelector('h2');
+    heading.textContent = ending ? ending.title : st.mode==='endless' ? '小队成功撤离' : '夜班结束，全员撤离';
+    $('awards-replay').textContent=st.night?'新开七夜':'再来一班';
+    var daybook=$('daybook'),lines=daybook.querySelector('ol');
+    daybook.hidden=!ending;daybook.open=false;lines.replaceChildren();
+    $('departure-ticket').textContent='67　离店回执　/　'+(ending?'06:00　　批次 '+st.run.seed:st.mode==='endless'?'无尽　第 '+st.endless.wave+' 波':'快速班');
+    if (ending) {
+      st.run.history.forEach(function(h,i){
+        var item=document.createElement('li');
+        ['0'+(i+1),NS.nightBook.titles[i+1],h.choice||'按时交班',Math.floor(h.seconds/60)+':'+String(h.seconds%60).padStart(2,'0')].forEach(function(value){
+          var field=document.createElement('span');field.textContent=value;item.appendChild(field);
+        });
+        lines.appendChild(item);
+      });
+      var r=st.run, total=r.history.reduce(function(sum,h){return sum+h.seconds;},0);
+      var allies={guard:'王警卫守住了收银区',tech:'维修员接管了照明',duck:'卸货工松开了碗座'};
+      list=[
+        { title:'打卡记录',name:'七夜 · '+Math.floor(total/60)+' 分 '+total%60+' 秒',val:r.history.map(function(h){return Math.floor(h.seconds/60)+':'+String(h.seconds%60).padStart(2,'0');}).join('　') },
+        { title:'带出超市',name:r.proof.length+' 份凭据',val:r.proof.join('、') || '空手离开' },
+        { title:'前来接应',name:allies[st.boss.support]||'等到了天亮',val:(r.unlock.antman?'还发现了一位小小的同事。':'')+'经历 '+st.boss.cycles+' 轮攻势 · 心态 '+Math.ceil(st.hp) }
+      ];
     }
     var box = $('awards-list');
     if (box) {
@@ -773,7 +690,7 @@
     }
     var sub = $('awards-sub');
     if (sub) {
-      sub.textContent = st.mode === 'endless'
+      sub.textContent = ending ? ending.text : st.mode === 'endless'
         ? ('无尽模式第 ' + st.endless.wave + ' 波全员成功撤离！总分 ' + st.endless.score)
         : '67超市今夜彻底放飞！全员骑着小电驴圆满跑路！';
     }
@@ -783,7 +700,9 @@
 
   /* ================= 无尽模式：波次、词条与 20s 火箭黑市 ================= */
   function rollAffix() {
-    var list = Story.affixes || [];
+    var list = (Story.affixes || []).filter(function(f){
+      return st.endless.wave%3!==0||!['ducks','wax_floor','poodle_ambush'].includes(f.id);
+    });
     if (!list.length) return null;
     var pick = list[(Math.random() * list.length) | 0];
     st.endless.affix = pick;
@@ -825,8 +744,8 @@
     st.endless.wave = w;
     st.endless.phase = 'combat';
     st.endless.left = 75;
-    rollAffix();
     if (!st.hasGun) { openCage(); pickupGun(); }
+    var modifier=rollAffix();
     var isBossWave = (w % 3) === 0;
     if (isBossWave) {
       startBoss(1 + (w / 3 - 1) * 0.45);
@@ -834,8 +753,15 @@
       if (NS.audio && NS.audio.bgm) NS.audio.bgm('chase');
       var tkW = [];
       ensureEnemyReady('lecturer', { taken: tkW });
-      ensureEnemyReady('poodle', { taken: tkW });
+      var dog=ensureEnemyReady('poodle', { taken: tkW });
       ensureEnemyReady('clown', { taken: tkW });
+      if(modifier && modifier.id==='ducks'){
+        var duck=ensureEnemyReady('duck',{taken:tkW});
+        if(duck)duck.anger=45;
+      }
+      if(dog&&modifier&&modifier.id==='poodle_ambush'){
+        dog.st.ambushing=1;dog.st.spotT=host.now();
+      }
     }
     syncHud();
     host.checkpoint();
@@ -843,6 +769,7 @@
 
   function openEndlessShop() {
     st.endless.phase = 'shop';
+    st.endless.affix = null;
     if (NS.npc) NS.npc.list().forEach(function (a) { if (a.modeOwned) { a.active = false; a.visible = false; if (a.model) a.model.group.visible = false; } });
     st.endless.left = 20;
     if (NS.audio && NS.audio.bgm) NS.audio.bgm('shift');
@@ -854,10 +781,16 @@
     syncHud();
   }
 
+  function stocked(id) {
+    var gear={super:'super_milk',sausage:'sausage_cannon',mop:'mop_melee'};
+    if(id==='shoes')return st.buffs.speedMul>=1.6;
+    if(id==='ammo')return !NS.weapons.needsSupply();
+    return !!gear[id]&&NS.weapons.state().owned.includes(gear[id]);
+  }
   function renderShop() {
     var box = $('shop-items');
     if (!box) return;
-    var snacks = NS.Rocket && NS.Rocket.state ? (NS.Rocket.state().snacks || 0) : 0;
+    var snacks = NS.market.wallet();
     var bal = $('shop-snacks');
     if (bal) bal.textContent = '当前棍母辣条：' + snacks + ' 包';
     var items = Story.shopItems || [];
@@ -872,8 +805,9 @@
       desc.textContent = it.desc;
       btn.className = 'btn shop-buy';
       btn.dataset.id = it.id;
-      btn.disabled = snacks < it.cost;
-      btn.textContent = it.cost + ' 包兑换';
+      var full=stocked(it.id);
+      btn.disabled = full||snacks < it.cost;
+      btn.textContent = full?'已备齐':snacks<it.cost?'差 '+(it.cost-snacks)+' 包':it.cost+' 包兑换';
       btn.addEventListener('click', function () { buyShopItem(it.id); });
       details.append(name, desc);
       row.append(details, btn);
@@ -882,6 +816,7 @@
   }
 
   function buyShopItem(itemId) {
+    if(isGuest()||!st.active||st.mode!=='endless'||st.endless.phase!=='shop'||stocked(itemId))return;
     var items = Story.shopItems || [], item = null;
     for (var i = 0; i < items.length; i++) if (items[i].id === itemId) item = items[i];
     if (!item) return;
@@ -901,13 +836,15 @@
     else if (itemId === 'trap' && NS.weapons) {
       var wtp = NS.weapons.state();
       if (wtp) { wtp.trapsLeft = (wtp.trapsLeft || 0) + 2; NS.weapons.syncHud(); }
-      NS.weapons.placeTrap();
     }
     else if (itemId === 'shoes') st.buffs.speedMul = Math.min(1.6, st.buffs.speedMul + 0.16);
     else if (itemId === 'heal') {
       st.buffs.armor += 1;
+      NS.net.protectCrew(1);
+      NS.net.treatCrew();
       if (host && host.healSelf) host.healSelf();
     }
+    if(NS.net&&NS.net.inMatch())NS.net.publishState();
     if (host && host.toast) host.toast('黑市成交：' + item.name);
     renderShop();
   }
@@ -935,10 +872,14 @@
   }
 
   /* ================= 公共生命周期 ================= */
-  function start(modeName) {
+  function start(modeName, run) {
     reset();
     st.active = true;
-    st.mode = modeName === 'endless' ? 'endless' : 'story';
+    st.mode = modeName === 'nights' ? 'nights' : modeName === 'endless' ? 'endless' : 'story';
+    if (st.mode === 'nights') {
+      if (!run) NS.market.earn(2, '入职补贴', 'v6:sign');
+      nights.begin(run); syncHud(); return;
+    }
     if (NS.Rocket && NS.Rocket.giveSnacks) {
       var cur = NS.Rocket.state ? NS.Rocket.state().snacks : 0;
       if (cur < 4) NS.Rocket.giveSnacks(4 - cur, '开局启动资金');
@@ -952,14 +893,12 @@
   }
 
   function reset() {
+    if (nights) nights.reset();
     Object.assign(st, JSON.parse(initialState));
     guestCanReport = false;
     if (host && host.setSpeed) host.setSpeed(1);
     if (NS.npc) NS.npc.list().forEach(function (a) { if (a.modeOwned) NS.npc.despawn(a.id); });
-    shockRings.forEach(function (sr) { NS.disposeModel(sr.mesh); });
-    shockRings = [];
-    bossProjectiles.forEach(function (bp) { NS.disposeModel(bp.mesh); });
-    bossProjectiles = [];
+    if (bossFight) bossFight.clean();
     scooterObstacles.forEach(function (ob) { NS.disposeModel(ob.mesh); });
     scooterObstacles = [];
     if (riderMesh && riderMesh.group) NS.disposeModel(riderMesh.group);
@@ -983,27 +922,13 @@
 
   function update(dt, storyDt) {
     if (!st.active || st.finished) return;
+    if (st.night) nights.tick();
+    if (bossFight) bossFight.draw();
     if (isGuest()) {
       if (st.scooterOn) updateScooter(dt);
       return;
     }
     st.actT += storyDt === undefined ? dt : storyDt;
-    updateShockwaves(dt);
-    // Boss 第 3 阶段抛掷奶罐弹轨迹与命中判定
-    for (var pi = bossProjectiles.length - 1; pi >= 0; pi--) {
-      var bp = bossProjectiles[pi];
-      bp.life -= dt; bp.vy -= 9.8 * dt;
-      bp.mesh.position.x += bp.vx * dt;
-      bp.mesh.position.y += bp.vy * dt;
-      bp.mesh.position.z += bp.vz * dt;
-      var impact = bp.mesh.position.y < 1.9 && host.playersList().find(function (p) {
-        return !p.downed && Math.hypot(bp.mesh.position.x - p.x, bp.mesh.position.z - p.z) < 1.1;
-      });
-      if (impact) host.damageTarget(impact.id, 'clown', 20, 0, 0, true);
-      if (impact || bp.life <= 0 || bp.mesh.position.y <= 0.1) {
-        NS.disposeModel(bp.mesh); bossProjectiles.splice(pi, 1);
-      }
-    }
     // 躲藏时缓慢回喘回血（最高回至 60 HP）
     if (host && host.playerHidden && host.playerHidden() && st.hp > 0 && st.hp < 60) {
       st.hp = Math.min(60, st.hp + dt * 4);
@@ -1023,6 +948,7 @@
         if (st.endless.left <= 0) closeShopToExtract();
       } else if (st.endless.phase === 'extract') {
         st.endless.left -= dt;
+        $('extract-time').textContent='67　后门　/　'+Math.max(0,Math.ceil(st.endless.left))+' 秒后继续';
         if (st.endless.left <= 0) chooseExtract(true);
       }
     }
@@ -1040,6 +966,11 @@
   NS.modes = {
     init: function (h) {
       host = h; bindShopButtons();
+      bossFight = NS.attachBoss(st,host,{task:setTask,spawn:ensureEnemyReady,finish:finishBoss,hud:syncHud});
+      if (NS.attachNightMode) {
+        nights = NS.attachNightMode(st,host,{setAct:setAct,bossGoal:bossFight.goal});
+        NS.modes.nights = nights;
+      }
       reportDesk = new host.THREE.Vector3().fromArray(NS.marketData.poi.bossDesk);
       register = host.W.poi.register;
       bindStoryInteraction(reportDesk, REPORT_RANGE, '<b>E</b> 向老板汇报夜班工作', 'report', canReportStory, tryReportStory);
@@ -1051,6 +982,8 @@
     setAct: setAct,
     evaluateStoryTransitions: evaluateStoryTransitions,
     canReportStory: canReportStory,
+    pace:function(){var d=host.difficulty();return d==='easy' ? .82 : d==='hard'?1.14:1;},
+    reportReady:function(){return isGuest()?guestCanReport:reportReady();},
     tryReportStory: tryReportStory,
     canChallengeBoss: canChallengeBoss,
     tryChallengeBoss: tryChallengeBoss,
@@ -1073,29 +1006,14 @@
     onShotFired: function () { st.stats.shots++; },
     onMilkFaceHit: function () { st.stats.milkFaceCount++; },
     onRescueDone: function () { st.stats.rescues++; },
-    onDomainBroken: function () {
-      if (!st.boss.on || isGuest()) return;
-      st.boss.shield = false;
-      st.boss.slime = Math.min(1, st.boss.slime + 0.55);
-      st.boss.hp = Math.max(0, st.boss.hp - 45);
-      var tNow = host ? host.now() : 0;
-      st.boss.stunUntil = tNow + 4.5;
-      st.boss.weakUntil = tNow + 4.5; // 4.5s 双倍伤害破防期！
-      if (st.boss.hp <= 0) finishBoss();
-      else if (st.boss.hp / st.boss.maxHp <= 0.34) enterBossPhase(3);
-      syncHud();
-    },
-    onDomainTimeout: function () {
-      if (host && host.toast) host.toast('67餐厅惩罚！强行扣血并遭到糊脸！');
-      damagePlayer(30, 'clown', true);
-      enterBossPhase(3);
-    },
+    onDomainBroken: function () { if(!isGuest()) bossFight.broken(); },
+    bossGoal: function () { return bossFight.goal(); },
     onLecturerBite: function (a, target) {
       if (target && target.id !== 'mj') { host.damageTarget(target.id, 'lecturer', 18); return; }
       damagePlayer(18, 'lecturer', false);
       if (NS.npcApi && NS.npcApi.slowPlayer) NS.npcApi.slowPlayer(0.55, 1.2);
     },
-    damagePlayer: damagePlayer,
+    damagePlayer: damagePlayer, impact:impact,
     healPlayer: healPlayer,
     toggleScooterCam: function () {
       st.scooterCam = st.scooterCam === 'chase' ? 'fp' : 'chase';
@@ -1117,12 +1035,16 @@
     clownControlled: function () { return st.active && (st.act >= 2 || st.boss.on || st.mode === 'endless'); },
     lecturerTurbo: function () {
       if (!st.active) return false;
-      if (st.mode === 'story') return st.act === 2 || st.act === 4;
+      if (st.mode !== 'endless') return st.act === 2 || st.act === 4;
       return st.endless.phase === 'combat';
+    },
+    waveAffix: function () {
+      return st.active&&st.mode==='endless'&&st.endless.phase==='combat'&&st.endless.affix?st.endless.affix.id:'';
     },
     speedMul: function () {
       var m = st.buffs.speedMul;
       if (st.endless.affix && st.endless.affix.id === 'nitro') m *= 1.18;
+      if(st.night&&nights.delivery.carried().length)m*=nights.delivery.trolley()?0.92:0.82;
       return m;
     },
     isBlackout: function () {
@@ -1133,6 +1055,7 @@
     save: function () { return JSON.parse(JSON.stringify(st)); },
     restore: function (saved) {
       Object.assign(st, saved);
+      if(st.night){nights.delivery.restore();nights.refresh(true);}
       var W = host.W;
       if (W.cageDoor) {
         W.cageDoor.open = st.cageOpen;
@@ -1147,27 +1070,30 @@
         if (st.endless.phase === 'shop') renderShop();
       }
       if (NS.audio && NS.audio.bgm) {
-        NS.audio.bgm(st.scooterOn || (st.mode === 'story' && st.act === 5) ? 'escape' :
-          (st.boss.on ? 'boss' : (st.mode === 'story' ? (st.act === 1 ? 'shift' : 'chase') :
+        NS.audio.bgm(st.night ? nights.music() : st.scooterOn || (st.mode !== 'endless' && st.act === 5) ? 'escape' :
+          (st.boss.on ? 'boss' : (st.mode !== 'endless' ? (st.act === 1 ? 'shift' : st.hasGun ? 'armed' : 'chase') :
             (st.endless.phase === 'combat' ? 'chase' : 'shift'))));
       }
       syncHud();
     },
     snapshot: function () {
       return {
-        active: st.active, mode: st.mode, act: st.act, cageOpen: st.cageOpen, hasGun: st.hasGun,
+        active: st.active, mode: st.mode, run: st.run, night: st.night, act: st.act, cageOpen: st.cageOpen, hasGun: st.hasGun,
         canReport: isGuest() ? guestCanReport : reportReady(),
         hasKey: st.hasKey, doorKicked: st.doorKicked, scooterOn: st.scooterOn, scooterDist: st.scooterDist, scooterSteer: st.scooterSteer,
         scooterSpeed: st.scooterSpeed, finished: st.finished,
-        boss: { on: st.boss.on, phase: st.boss.phase, hp: st.boss.hp, maxHp: st.boss.maxHp, slime: st.boss.slime, shield: st.boss.shield, surrendered: st.boss.surrendered },
+        walkSpeed:st.buffs.speedMul, boss: Object.assign({},st.boss),
         endless: { wave: st.endless.wave, phase: st.endless.phase, left: Math.round(st.endless.left), affix: st.endless.affix, score: st.endless.score }
       };
     },
     applySnapshot: function (snap) {
       if (!snap) return;
       var prevAct = st.act, prevBoss = st.boss.on, prevScooter = st.scooterOn;
+      var prevWave=st.mode==='endless'&&st.endless.affix ? st.endless.wave : 0;
       st.active = !!snap.active;
       st.mode = snap.mode || st.mode;
+      st.run = snap.run || null;
+      st.night = snap.night || null;
       st.act = snap.act || 1;
       guestCanReport = !!snap.canReport;
       if (snap.cageOpen && !st.cageOpen) openCage();
@@ -1178,14 +1104,9 @@
       st.scooterDist = snap.scooterDist || 0;
       st.scooterSteer = snap.scooterSteer || 0;
       st.scooterSpeed = snap.scooterSpeed || 0;
+      if(Number.isFinite(snap.walkSpeed))st.buffs.speedMul=snap.walkSpeed;
       if (snap.boss) {
-        st.boss.on = !!snap.boss.on;
-        st.boss.phase = snap.boss.phase || 1;
-        st.boss.hp = snap.boss.hp;
-        st.boss.maxHp = snap.boss.maxHp || 300;
-        st.boss.slime = snap.boss.slime || 0;
-        st.boss.shield = !!snap.boss.shield;
-        st.boss.surrendered = !!snap.boss.surrendered;
+        Object.assign(st.boss,snap.boss);
       }
       if (snap.endless) {
         st.endless.wave = snap.endless.wave || 1;
@@ -1193,8 +1114,14 @@
         st.endless.left = snap.endless.left || 0;
         st.endless.affix = snap.endless.affix || null;
         st.endless.score = snap.endless.score || 0;
+        if(st.mode==='endless'&&st.endless.affix&&prevWave!==st.endless.wave){
+          var affix=st.endless.affix, gear=NS.weapons.state();
+          host.toast('本波词条 · '+affix.name+'　'+affix.desc);
+          if(affix.id==='thanos'&&gear.mag>2){gear.mag-=2;NS.weapons.syncHud();}
+        }
       }
-      if (st.mode === 'story' && (st.act !== prevAct || !host.pending('net_act'))) {
+      if (st.night){nights.refresh(false);NS.audio.bgm(nights.music());}
+      if ((st.mode === 'story' || (st.night && st.act > 1)) && (st.act !== prevAct || !host.pending('net_act'))) {
         var act = Story.acts[st.act];
         if (act) setTask('net_act', act.name + '：' + act.tip, st.act > 1);
       }

@@ -83,7 +83,7 @@
   /* 临时给玩家的「付辣条」交互 */
   function offerPay(a, w, n, label) {
     revokePay(a);
-    a.payInt = N.addInt(a, {
+    a.payInt = N.addInt(a, {shared:'pay-'+a.id,range:2.1,rangeMul:1,
       key: 'E', posY: 0.95,
       near: function () { return a.active && N.dist(a, w.P.x, w.P.z) < 2.1; },
       enabled: function () { return a.active && !a.conv; },
@@ -147,7 +147,7 @@
     id: 'turboDrift', cd: 2, commit: 3, stick: 0.5,
     score: function (a, w) {
       if (!NS.modes || !NS.modes.lecturerTurbo || !NS.modes.lecturerTurbo()) return 0;
-      return w.hidden ? 0 : 1.15;
+      return N.seesPlayer(a,w) || N.lastSeen(a,'rush',3) ? 1.15 : 0;
     },
     start: function (a) {
       a.alert = true; a.d.driftCd = 0; a.d.biteCd = 0; a.pose = 'drift';
@@ -156,9 +156,11 @@
     },
     tick: function (a, w, dt) {
       if (!NS.modes || !NS.modes.lecturerTurbo || !NS.modes.lecturerTurbo()) { a.driftTilt = 0; return true; }
-      var t = N.targetNear ? N.targetNear(a.x, a.z) : { id: 'mj', x: w.P.x, z: w.P.z };
-      if (!t) return true;
-      a.targetId = t.id; a.targetPos = t;
+      var sees=N.seesPlayer(a,w);
+      if (sees) N.remember(a,'rush',a.targetPos.x,a.targetPos.z);
+      var last=N.lastSeen(a,'rush',3);
+      if (!last) { a.alert=false; return true; }
+      var t={id:a.targetId,x:last.x,z:last.z};
       var r = moveTo(a, t.x, t.z, 4.45, dt);
       var d = Math.hypot(t.x - a.x, t.z - a.z);
       a.d.driftCd -= dt; a.d.biteCd -= dt;
@@ -168,7 +170,7 @@
       }
       a.driftTilt = Math.sin(w.time * 7) * 0.22;
       a.pose = d < 2.2 ? 'bite' : 'drift';
-      if (d < 1.35 && a.d.biteCd <= 0) {
+      if (sees && d < 1.35 && a.d.biteCd <= 0 && a.actT > 0.75) {
         a.d.biteCd = 2.0;
         if (NS.audio && NS.audio.lecturerBite) NS.audio.lecturerBite();
         N.say(a, 'lecturer_bite', { prio: 2, force: true });
@@ -379,6 +381,7 @@
   var askMj = {
     id: 'askMj', cd: 50, commit: 1.5,
     score: function (a, w) {
+      if(NS.modes.state().night&&NS.modes.state().run.links.duck>0)return 0;
       if (w.hidden || w.hunt || N.onCd(a, 'askMj') || a.anger < 30 || N.wallet() < 2) return 0;
       return N.dist(a, w.P.x, w.P.z) < 7 && w.los(a.x, a.z, w.P.x, w.P.z) ? 0.85 : 0;
     },
@@ -392,7 +395,7 @@
           a.d.s = 1; a.d.t = w.time;
           N.face(a, w.P.x, w.P.z, 1);
           N.say(a, 'duck_ask_mj', { prio: 2, force: true });
-          a.onPaid = function () { N.angerAdd(a, -100); N.relAdd(a, 'mj', 20); N.say(a, 'duck_paid', { prio: 1 }); a.st.refused = 0; };
+          a.onPaid = function () { if(NS.modes.state().night)NS.modes.nights.link('duck',1);N.angerAdd(a, -100); N.relAdd(a, 'mj', 20); N.say(a, 'duck_paid', { prio: 1 }); a.st.refused = 0; };
           offerPay(a, w, 2, '<b>E</b> 给鸭子 2 包棍母辣条');
         }
         return;
@@ -406,15 +409,30 @@
     id: 'chase', cd: 40, commit: 2,
     score: function (a, w) {
       if (w.hidden || w.hunt) return 0;
+      if(NS.modes.state().night&&(NS.modes.state().run.links.duck>0 || w.agents.some(function(other){return other!==a&&other.st.pursuing;})))return 0;
       if (a.act === duckChase) return a.actT < 14 ? 0.9 : 0;          // 追到一半别被自己打断
       return a.st.refused && !N.onCd(a, 'chase') ? 0.9 : 0;
     },
-    start: function (a) { a.st.refused = 0; a.alert = true; N.say(a, 'duck_angry', { prio: 2, force: true }); },
+    start: function (a,w) {
+      a.st.refused=0;a.alert=true;
+      var shift=NS.modes.state().night;
+      if(shift){a.st.intent='举起欠薪单';w.emit('pursuit:warn',{id:a.id,x:a.x,z:a.z,target:a.targetId||'mj'});}
+      N.say(a,'duck_angry',{prio:2,force:!shift});
+    },
+    stop:function(a){a.st.intent='';a.alert=false;},
     tick: function (a, w, dt) {
+      if(NS.modes.state().night){
+        if(a.actT<1.65){a.pose='talk';return;}
+        a.st.intent='追讨垫款';
+      }
       var r = seenMove(a, w, a.def.speed.run, dt);
       a.pose = 'chase'; a.alert = true;
       if (!r) return true;
-      if (canGrab(a, w, 0.9)) { N.catchPlayer(a); return true; }
+      if (canGrab(a, w, 0.9)) {
+        if(NS.modes.state().night){N.hurt(a.targetId||'mj','duck',10,0,0);NS.market.noise(a.x,a.z,10,4,'wages');}
+        else N.catchPlayer(a);
+        return true;
+      }
       if (a.actT > 14) return true;
     }
   };
@@ -623,15 +641,16 @@
         key: 'E', posY: 1.45, prio: 1,
         near: function () { return a.active && N.dist(a, w.P.x, w.P.z) < 2.4; },
         enabled: function () { return a.active && a.st.stage !== 'out' && !a.conv && !N.onCd(a, 'flash') && (!w.market || !w.market.firstBroken()); },
-        label: function () { return '<b>E</b> 买发高爆闪光弹震慑追兵（2 包棍母辣条）'; },
-        act: function () {
+        label: function () { return '<b>E</b> 请他开强光引开追兵（2 包棍母辣条）'; },
+        act: function (actor) {
+          var source=actor||w.P;
           if (!N.pay(2, 'flash')) { N.say(a, 'iron_jarvis_no', { prio: 1 }); return; }
           N.cd(a, 'flash', 25);
           N.say(a, 'iron_repair', { prio: 2, force: true });
           if (NS.audio && NS.audio.bossShockwave) NS.audio.bossShockwave();
-          if (NS.npc && NS.npc.stunNearby) NS.npc.stunNearby(w.P.x, w.P.z, 14, 4.5);
+          if (NS.npc && NS.npc.stunNearby) NS.npc.stunNearby(source.x,source.z,14,4.5);
           if (NS.modes && NS.modes.stunEnemies) NS.modes.stunEnemies(4.5);
-          w.emit('iron:flash', { x: w.P.x, z: w.P.z });
+          w.emit('iron:flash',{x:source.x,z:source.z});
         }
       });
     }
@@ -869,7 +888,7 @@
     { id: 'thanos_shop',   at: 26,   deadline: 44,  voice: false, entry: { thanos: 'doorOut' } },
     { id: 'iron_tease',    at: 36,   deadline: 64,  voice: true,  entry: { ironman: 'doorOut' }, after: ['thanos_shop'] },
     { id: 'strange_tease', at: 54,   deadline: 86,  voice: true,  entry: { strange: 'doorOut' }, after: ['thanos_shop'] },
-    { id: 'jarvis_rebel',  at: 88,   deadline: 104, voice: true,  after: ['iron_tease'] },
+    { id: 'jarvis_rebel',  at: 88,   deadline: 111, voice: true,  after: ['iron_tease'] },
     { id: 'poodle_unease', at: 104,  deadline: 118, voice: true,  entry: { poodle: 's11_0' } }
   ];
   D.directorWindow = 150;          // 现实秒：超过这个时间把出场权交还给 D.schedule
