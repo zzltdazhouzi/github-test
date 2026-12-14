@@ -1,5 +1,5 @@
 /* 夜班 · 主逻辑 */
-(function () {
+window.NS.models.ready.then(function startGame() {
   'use strict';
   var NS = window.NS, THREE = window.THREE, A = NS.audio, S = NS.story;
   // 兼容兜底：确保大改版精简文案后任何旧模块读取 S 字段也不会报空指针
@@ -4049,5 +4049,10 @@
     noHunt: function (v) { G.noHunt = v !== false; }, noCatch: function (v) { G.noCatch = v !== false; },
     advance: function (sec, dt) { var d = dt || 0.05, n = Math.round(sec / d); for (var i = 0; i < n && !G.over; i++) update(d); return G.t; }
   };
+  $('stock-load').remove();
   requestAnimationFrame(loop);
-})();
+}).catch(function(e){
+  document.getElementById('art-label').textContent='启动失败 · '+e.message;
+  document.getElementById('err').textContent=String(e.stack||e);
+  console.error(e);
+});

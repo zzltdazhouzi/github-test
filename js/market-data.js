@@ -636,6 +636,7 @@
     solid('lockerC', 4.5, -14.2, 4.95, -13.4, 'locker');
     solid('lockerB', 4.5, -15.1, 4.95, -14.3, 'locker');
     solid('sofa', 7.5, -15.8, 9.3, -15.0, 'sofa');
+    solid('teaCabinet', 8.93, -12.44, 9.30, -11.62, 'table');
     solid('loungeTable', 6.2, -15.5, 7.0, -14.9, 'table');
     solid('water', 8.93, -11.42, 9.37, -10.98, 'water');
     /* 老板办公室 */

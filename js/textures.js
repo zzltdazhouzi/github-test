@@ -16,6 +16,7 @@
     conc:       { file: 'conc.jpg',      norm: 0.78, spec: 'none' },
     concFloor:  { file: 'concFloor.jpg', norm: 0.72, spec: 'wet', shininess: 32, specColor: 0x3b3e42 },
     tile:       { file: 'tile.jpg',      norm: 0.55, spec: 'bright' },
+    wcFloor:    { file: 'bathFloor.jpg', norm: 0.45, spec: 'none' },
     bathFloor:  { file: 'bathFloor.jpg', norm: 0.65, spec: 'bright' },
     block:      { file: 'block.jpg',     norm: 0.85, spec: 'none' },
     corr:       { file: 'corr.jpg',      norm: 0.85, spec: 'bright' },
@@ -130,6 +131,45 @@
     });
   }
 
+  /* GLB 配套地砖。旧照片和程序纹理仍独立工作，缺一张贴图不会清空材质。
+     r128 采用 Phong，粗糙度只换算为高光强度，保留原始 ARM 方便后续接 PBR。 */
+  var FINISH = {
+    floor: ['materials/floor_tiles_08/beige_ceramic_', 'basecolor_512.jpg', 'normal_gl_512.png', 'arm_512.png', 2.4 / 1.5, 1],
+    wcFloor: ['materials/wc_nonslip67/', 'base_color.png', 'normal_gl.png', 'roughness.png', 1, 0]
+  };
+  function finishTile(tag, m) {
+    var f = FINISH[tag];
+    if (!f || !NS.models || NS.models.proxy) return;
+    loadFile(f[0]+f[1], {noMaps:true}, function(base) {
+      m.map = base.tex;
+      m.map.repeat.set(f[4],f[4]);
+      m.userData.finish = tag;
+      m.bumpMap = m.normalMap = m.specularMap = null;
+      m.shininess = tag === 'floor' ? 39 : 15;
+      m.needsUpdate = true;
+      loadFile(f[0]+f[2], {noMaps:true}, function(rec) {
+        m.normalMap = rec.tex;
+        m.normalScale.set(0.42,0.42);
+        m.needsUpdate = true;
+      });
+      loadFile(f[0]+f[3], {noMaps:true}, function(rec) {
+        if (!rec.spec67) {
+          var img=rec.img, c=document.createElement('canvas');
+          c.width=img.width; c.height=img.height;
+          var g=c.getContext('2d'); g.drawImage(img,0,0);
+          var px=g.getImageData(0,0,c.width,c.height), d=px.data;
+          for (var i=0;i<d.length;i+=4) {
+            var v=255-d[i+f[5]];
+            d[i]=d[i+1]=d[i+2]=v;
+          }
+          g.putImageData(px,0,0);
+          rec.spec67=new THREE.CanvasTexture(c);
+          rec.spec67.wrapS=rec.spec67.wrapT=THREE.RepeatWrapping;
+        }
+        m.specularMap=rec.spec67; m.needsUpdate=true;
+      });
+    });
+  }
   function bindMaterial(tag, m, rec) {
     var cfg = PHOTO_CFG[tag];
     if (!cfg || !rec) return;
@@ -149,6 +189,7 @@
     if (cfg.specColor !== undefined && m.specular) m.specular.setHex(cfg.specColor);
     if (cfg.color !== undefined && m.color) m.color.setHex(cfg.color);
     m.bumpMap = null; m.bumpScale = 0;
+    finishTile(tag, m);
     m.needsUpdate = true;
   }
 

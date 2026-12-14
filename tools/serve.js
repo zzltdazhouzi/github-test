@@ -8,6 +8,9 @@ var crypto = require('crypto');
 var ROOT = path.resolve(__dirname, '..');
 var PORT = Number(process.argv[2]) || 8000;
 var MIME = {
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.bin': 'application/octet-stream',
   '.html': 'text/html; charset=utf-8',
   '.js':   'application/javascript; charset=utf-8',
   '.css':  'text/css; charset=utf-8',
@@ -167,6 +170,7 @@ function request(req, res) {
   var cleanSegments = reqPath.split('/').every(function (part) { return part !== '..' && part !== '.'; });
   var allowed = cleanSegments && (reqPath === '/index.html' || reqPath === '/three.min.js' ||
     /^\/js\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.js$/.test(reqPath) ||
+    /^\/assets\/models\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.(?:glb|gltf|bin|png|jpe?g|webp)$/i.test(reqPath) ||
     ((/^\/assets\/(?:tex|audio|voice)\/[a-z0-9_./-]+$/i.test(reqPath) ||
       (loopback(req.socket.remoteAddress) && /^\/assets\/voice_dev\/[a-z0-9_./-]+$/i.test(reqPath))) &&
       MIME[ext]));

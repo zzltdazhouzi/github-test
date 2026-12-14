@@ -67,6 +67,9 @@ type localServer struct {
 }
 
 var mimeTypes = map[string]string{
+	".glb":  "model/gltf-binary",
+	".gltf": "model/gltf+json",
+	".bin":  "application/octet-stream",
 	".html": "text/html; charset=utf-8",
 	".js":   "application/javascript; charset=utf-8",
 	".css":  "text/css; charset=utf-8",
@@ -179,7 +182,7 @@ func (ls *localServer) handleRequest(w http.ResponseWriter, r *http.Request) {
 
 	// Optional external override for assets/ placed next to 夜班.exe
 	// (e.g. dropping assets/audio/radio.mp3 or assets/tex/real_prod/01.jpg beside the EXE).
-	runtimeAsset := strings.HasPrefix(rel, "assets/tex/") || strings.HasPrefix(rel, "assets/audio/") || strings.HasPrefix(rel, "assets/voice/")
+	runtimeAsset := strings.HasPrefix(rel, "assets/models/") || strings.HasPrefix(rel, "assets/tex/") || strings.HasPrefix(rel, "assets/audio/") || strings.HasPrefix(rel, "assets/voice/")
 	localVoiceAsset := isLoopback(r.RemoteAddr) && strings.HasPrefix(rel, "assets/voice_dev/")
 	if (runtimeAsset || localVoiceAsset) && mimeTypes[ext] != "" && ls.exeDir != "" {
 		diskPath := filepath.Join(ls.exeDir, filepath.FromSlash(rel))

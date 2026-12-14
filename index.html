@@ -399,6 +399,7 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 #shift-question{font-weight:bold;margin:12px 0}
 #shift-options div{padding:6px 10px;color:#fae4a5;border-top:1px solid #89ac9955}
 #shift-options .short{color:#c98476}
+#stock-load{display:grid;align-content:center;justify-content:center;gap:14px;position:fixed;inset:0;z-index:10001;background:#0d201f;color:#c4d0c9;letter-spacing:.16em;font:13px 'Microsoft YaHei'}#stock-load b{font:italic 900 56px Arial;color:#f4d492}#stock-load b span{font:bold 30px 'Microsoft YaHei';color:#f5f2d9}#stock-load progress{width:240px;accent-color:#d4b46d;height:7px}
 #shift-screen{display:flex;justify-content:space-around;padding:16px;margin:16px 0;background:#172c26;box-shadow:inset 0 1px 8px #0007;border:1px solid #407765;color:#b8ffb6;font:bold 34px Consolas,monospace;font-variant-numeric:tabular-nums}
 #shift-screen span{white-space:pre;text-align:center;font:18px/1.9 'Microsoft YaHei'}#shift-screen .off{color:#9c9e99}#shift-screen .on{color:#a1f09c;text-shadow:0 0 9px #69e98499}
 #shift-tape{position:absolute;bottom:12vh;left:50%;transform:translateX(-50%);padding:12px 21px;color:#c4efcf;background:#091512e8;border-left:4px solid #edac62;min-width:min(72vw,410px);max-width:92vw;font:16px/1.7 'Microsoft YaHei';white-space:pre-line}
@@ -407,6 +408,7 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 </style>
 </head>
 <body>
+<div id="stock-load"><b>67 <span>超市</span></b><progress id="art-meter" max="1" value="0"></progress><span id="art-label">开店准备</span></div>
 <canvas id="c"></canvas>
 <div id="vignette" class="layer"></div>
 <div id="lines" class="layer"></div>
@@ -669,6 +671,9 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 <script src="js/story.js"></script>
 <script src="js/textures.js"></script>
 <script src="js/surface.js"></script>
+<script src="js/vendor/gltf-loader.js"></script>
+<script src="js/model-files.js"></script>
+<script src="js/model-bank.js"></script>
 <script src="js/world/lighting.js"></script>
 <script src="js/world/navigation.js"></script>
 <script src="js/world/zone-batch.js"></script>

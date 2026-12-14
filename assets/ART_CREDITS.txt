@@ -1,0 +1,52 @@
+《夜班·67超市》七夜异变｜环境美术来源
+
+模型由项目美术协作者交付。01–73 批共 127 个运行时 GLB，含同批原创中文包装与地面材质。运行时清单及 SHA-256 见源码 docs/ART_MANIFEST.csv。创作者保留原作品权利。本记录不为整套游戏、模型或已有资源授予新的开放许可。
+
+下列材质由协作者随模型或材质包交付，来源为 Poly Haven，CC0 1.0
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+01  Floor Tiles 08，Rob Tuytel
+https://polyhaven.com/a/floor_tiles_08
+米色地砖底色、OpenGL 法线、ARM，缩为 512 像素。游戏用绿色通道的粗糙度估算 Phong 高光。
+
+04  Wooden Planks，Charlotte Baglioni / Dario Barresi
+https://polyhaven.com/a/wooden_planks
+缩小后嵌入托盘组合件。
+
+12  Plywood，Rob Tuytel
+https://polyhaven.com/a/plywood
+缩小后嵌入茶水柜。
+
+42  Book Pattern / Fine Grained Wood，Rob Tuytel
+https://polyhaven.com/a/book_pattern
+https://polyhaven.com/a/fine_grained_wood
+书皮法线、木纹贴面底色与法线，缩小并嵌入员工休息室模型。
+
+部分包装文字由 Noto Sans CJK 渲染，交付的图集不含字体程序。
+https://github.com/notofonts/noto-cjk
+
+Three.js / GLTFLoader r128，来自 three@0.128.0 的 examples/js/loaders/GLTFLoader.js
+https://github.com/mrdoob/three.js/tree/r128
+
+The MIT License
+
+Copyright © 2010-2021 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

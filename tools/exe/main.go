@@ -269,8 +269,10 @@ func main() {
   var caught = [];
   window.addEventListener('error', function (e) { caught.push(String(e.message || e)); });
   window.addEventListener('unhandledrejection', function (e) { caught.push(String(e.reason || e)); });
-  setTimeout(function () {
+  var deadline = Date.now() + 21000;
+  setTimeout(function waitForWorld() {
     var D = window.NS && window.NS.debug;
+    if (!D && Date.now()<deadline) { setTimeout(waitForWorld, 150);return; }
     var A = window.NS && window.NS.audio;
     var tests = {};
     try {
@@ -437,6 +439,8 @@ func runSmokeHTTPCheck(baseURL string) error {
 		"/",
 		"/three.min.js",
 		"/js/game.js",
+		"/js/vendor/gltf-loader.js",
+		"/assets/models/retail/checkout_lane_220.glb",
 		"/js/core/event-bus.js",
 		"/js/core/time-system.js",
 		"/js/world/lighting.js",

@@ -74,7 +74,8 @@ export async function browser(run){
         await until(()=>read('NS.modes.isActive()'),'start');
         await delay(230);
       }
-      const api={send,errors,read,key,press,click,shot,load,start};
+      const close=async()=>{const response=await fetch(dev+'/json/close/'+target.id);assert(response.ok);ws.close();};
+      const api={close,send,errors,read,key,press,click,shot,load,start};
       return Object.assign(api,controls(api));
     }
     await run(page);
