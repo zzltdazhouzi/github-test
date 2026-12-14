@@ -80,7 +80,21 @@ async function play(p){
   }
   assert.fail('action budget');
 }
-async function finale(p){ return (await import('./play-finale.mjs')).finale(p); }
+async function finale(p){
+  await (await import('./play-finale.mjs')).finale(p);
+  const run=await p.read('NS.modes.state().run');
+  assert(run.ending);assert.equal(run.history.length,7);
+  if(route==='receipts')assert.equal(run.ending.id,'daylight');
+  if(route==='cash')assert.equal(run.ending.id,'promoted');
+  if(process.env.NS_SIDETRIP==='1')assert(await p.read('NS.modes.state().boss.usedCard'));
+  const album=await p.read('JSON.parse(localStorage.getItem("nightshift.v6.album"))');
+  assert(album.found.includes(run.ending.id));
+  assert.equal(album.seconds,run.history.reduce((sum,h)=>sum+h.seconds,0));
+  await p.click('#daybook summary');await delay(250);
+  assert(await p.read('document.getElementById("daybook").open&&document.querySelectorAll("#daybook li").length===7'));
+  await p.shot('night-7-workbook');
+  console.log('ENDING',run.ending.id,run.history.map(h=>h.seconds),'seconds',album.seconds);
+}
 await browser(async open=>{
   const p=await open();
   try{await play(p);assert.deepEqual(p.errors,[]);console.log('PASS',route,stop);}
