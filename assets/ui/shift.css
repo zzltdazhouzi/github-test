@@ -45,7 +45,12 @@
 #zone-now{position:fixed;left:calc(var(--pad) + var(--mini));top:calc(var(--pad) + 2px);transform:translateX(-100%);font-weight:700;font-size:12px;white-space:nowrap;color:var(--mint);background:#112326df;padding:3px 7px}
 #minimap{left:var(--pad);top:calc(var(--pad) + 60px);width:var(--mini);height:auto;aspect-ratio:11/9;border:1px solid #94b6ae88;background:#112126;border-radius:1px;opacity:.93;box-shadow:0 4px 12px #020b0c30}
 body.in-ride #minimap,body.in-ride #tasks,body.in-ride #zone-now,body.in-ride #keys,body.in-ride #ammo-hud{visibility:hidden}
-#hud.monitoring :is(#zone-now,#keys,#carry-tag,#coach,#damage-name,#relock,#toasts){visibility:hidden}
+#hud.monitoring :is(#zone-now,#keys,#carry-tag,#coach,#damage-name,#relock,#toasts,#snack,#hp-hud,#ammo-hud){visibility:hidden}
+#hud.monitoring #sub{top:12%;bottom:auto;max-width:72vw}
+#shift-tape{width:max-content;max-width:88vw;bottom:max(9vh,56px)}
+body:has(#shift-close:not([hidden])) #hud{display:none!important}
+#shift-total{font-size:13px;color:#475552;margin-bottom:9px}
+@media(max-width:590px){#shift-tape{font-size:13px;line-height:1.55}#shift-stamp{letter-spacing:0;font-size:11px}}
 #tasks{right:var(--pad);top:var(--pad);width:clamp(224px,20.5vw,320px);padding:10px 14px 12px;text-shadow:none;border-left:3px solid var(--gold);background:#0b171bdc;color:#f7f5e8;line-height:1.45}
 #tasks .hd{display:flex;align-items:center;justify-content:space-between;color:var(--gold);font:700 12px/1.4 Consolas,"Microsoft YaHei";letter-spacing:.12em;border:0;padding:0 0 6px;margin:0}
 #task-range{font-weight:500;letter-spacing:.04em;color:#e6e4cd}

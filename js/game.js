@@ -787,14 +787,18 @@ window.NS.models.ready.then(function startGame() {
   });
 
   /* ================= 环境互动 ================= */
+  function awaitingMains(){
+    var s=NS.modes&&NS.modes.state();
+    return !!(s&&s.night&&NS.time.state.day===4&&!s.night.done.restore);
+  }
   // 店灯开关
   addInt({
     shared:'lightSwitch', pos: W.poi.lightSwitch, range: 2.4, angle: 0.6,
-    enabled: function () { return true; },
+    enabled: function () { return !awaitingMains(); },
     label: function () { return G.lightsOff ? '<b>E</b> 打开店灯' : '<b>E</b> 关掉店灯'; },
     act: function () {
       if (powerOut()) { A.click(); return; }
-      setLights(!G.lightsOff);
+      setLights(G.lightsOff);
     }
   });
   // 冷柜门
@@ -878,7 +882,7 @@ window.NS.models.ready.then(function startGame() {
   // 电闸
   addInt({
     shared:'breaker', pos: W.poi.breaker, range: 2.4, angle: 0.65,
-    enabled: function () { return true; },
+    enabled: function () { return !awaitingMains(); },
     label: function () { return G.hunt ? '<b>E</b> 试试电闸' : (G.blackout || G.lightsOff) ? '<b>E</b> 合上电闸' : '<b>E</b> 拉下电闸'; },
     act: function () {
       if (G.hunt) { A.click(); sub(S.hint.breaker); return; }
@@ -1431,7 +1435,7 @@ window.NS.models.ready.then(function startGame() {
     var red = st===3 ? .14 : 0, cold=G.cold ? 1 : st===2 ? .7 : st===1 ? .4 : 0;
     var rear = (G.rearState === 'ajar' && !G.blackout) ? (Math.random() < 0.22 ? 0.2 : 1) : 1;
     var off = G.blackout || G.lightsOff || hunt || (NS.modes && NS.modes.isBlackout && NS.modes.isBlackout());
-    var ms=NS.modes.state(),nightOut=ms.night && NS.time.state.day===4 && !ms.night.done.restore;
+    var ms=NS.modes.state(),nightOut=awaitingMains();
     function dark(pl){return ms.night && NS.director.darkAt(pl.position.x,pl.position.z);}
     NS.surf.setEnvStrength(off ? 0 : nightOut ? 0.14 : f);
     L.ceil.forEach(function (pl, i) {

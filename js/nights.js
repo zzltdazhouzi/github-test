@@ -275,9 +275,11 @@
       $('clocksub').textContent = '第 ' + day() + ' 夜　' + book.titles[day()];
       if (n.closed) {
         var report = st.run.history[day()-1];
-        $('shift-stamp').textContent = '67 超市　/　夜班交接单　0' + day();
+        $('shift-stamp').textContent = '67 超市　/　交班 0' + day() + '　06:00';
         $('shift-title').textContent = book.titles[day()];
-        $('shift-balance').textContent = '完成 ' + Object.keys(n.done).length + ' 项　　入账 ' + n.earnings + ' 包　　结余 ' + NS.market.wallet() + ' 包';
+        $('shift-balance').textContent = '工单 ' + steps.flat().length + ' 项　　入账 ' + n.earnings + ' 包　　结余 ' + NS.market.wallet() + ' 包';
+        var dealt=n.seq-steps.flat().length;
+        $('shift-total').textContent='用时 '+Math.floor(report.seconds/60)+' 分 '+(report.seconds%60)+' 秒　　差错 '+report.mistakes+' 次'+(dealt>0?'　　额外 '+dealt+' 次':'');
         $('shift-kept').textContent = '留存凭据　' + (st.run.proof.join('、') || '无');
         var kept=[];
         if(st.run.unlock.softSoles)kept.push('软底鞋');
@@ -285,7 +287,7 @@
         if(st.run.unlock.icePack)kept.push('冰袋');
         if(st.run.unlock.backupCard)kept.push('备用卡');
         else if(book.pieces(st.run))kept.push('打卡纸 '+book.pieces(st.run)+'/3');
-        $('shift-equipment').textContent=kept.length?'带到下班次　'+kept.join('、'):'';
+        $('shift-equipment').textContent=kept.length?'下班带走　'+kept.join('、'):'';
         $('shift-lore').textContent = book.endings[day()];
         $('shift-next').textContent = guest() ? '等待房主交班' : '第 ' + (day()+1) + ' 夜　' + book.titles[day()+1] + '　→';
         $('shift-next').disabled = !!guest();
