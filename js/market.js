@@ -191,6 +191,16 @@
     }
     return len + Math.hypot(bx - px, bz - pz);
   }
+  function focus(){
+    var id=st.carry || Object.keys(jobs).find(function(k){return jobs[k].state==='active';});
+    if(!id)return null;
+    var j=JOBS[id],at=st.carry?j.to:j.from||j.to,point=posOf(at);
+    if(!point)return null;
+    if(M.stations[at])return {at:at,label:j.name};
+    var idx=host.nearestNode(point.x,point.z,false);
+    if(idx<0)return null;
+    return {at:at,label:j.name,site:{point:[point.x,point.y,point.z],name:j.name,stand:host.WP[host.WN[idx]]}};
+  }
   function stopXZ(name) {
     if (name === 'stock') return S.stock;
     if (name === 'register') return S.cashier;
@@ -572,6 +582,7 @@
     },
     showSpill: function (id,on) { spills[id] = !!on; fx.setSpill(id,!!on); },
     loss: function () { return st.loss; },
+    focus:focus,
     workDone: function () { return st.done; }, workTotal: function () { return st.assigned; },
     bossMood: function () { return st.bossMood; },
     items: function () { return items; }, itemState: itemState, setItem: setItem, breakItem: breakItem, vanish: vanish, vanishNear: vanishNear, take: take, restock: restock,

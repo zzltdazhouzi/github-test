@@ -22,12 +22,8 @@ window.NS.models.ready.then(function startGame() {
   }
   function $(id) { return document.getElementById(id); }
   $('start-intro').textContent = S.start.join(' ');
-  S.checklist.forEach(function (text) {
-    var li = document.createElement('li'); li.textContent = text; $('rules').querySelector('ol').appendChild(li);
-  });
   if (NS.tex) NS.tex.loadImage('paper_old.jpg', function () {
     var bg = 'url("' + NS.tex.resolve('assets/tex/paper_old.jpg') + '") center/cover';
-    $('rules').style.background = bg;
     $('note').style.background = bg;
   });
   function pick(a) { return a[(Math.random() * a.length) | 0]; }
@@ -367,7 +363,7 @@ window.NS.models.ready.then(function startGame() {
   }
   /* 受击反馈：红色边缘压暗 + 受伤方向楔形 + 血条脉冲 + 一记闷响。
      amount 决定红得有多狠（20 点以下也看得见），fromX/fromZ 给了就转出攻击方向。 */
-  function hurtFX(amount, fromX, fromZ) {
+  function hurtFX(amount, fromX, fromZ, by) {
     var k = Math.max(0.45, Math.min(1, (amount || 20) / 38));
     var el = $('hurt'), dir = $('hurt-dir');
     function pulse(node, peak, ms) {
@@ -392,6 +388,8 @@ window.NS.models.ready.then(function startGame() {
     var hph = $('hp-hud');
     if (hph) { hph.classList.remove('hurt'); void hph.offsetWidth; hph.classList.add('hurt'); }
     if (A && A.thud) A.thud();
+    var actor=by&&NS.npc.get(by),source=actor?actor.name:({domain:'烫面',guard:'王警卫',clown:'老板',poodle:'贵宾犬',lecturer:'轮椅讲解师',duck:'治水鸭'})[by]||'撞击';
+    var label=$('damage-name');label.textContent=source+'　−'+Math.round(amount);pulse(label,1,2350);
   }
   /* 暂停、查看清单、手机和躲藏时显示按键提示。 */
   function refreshKeys() {
@@ -518,7 +516,10 @@ window.NS.models.ready.then(function startGame() {
     }
     INT.push(o); return o;
   }
-  function delInt(o) { var i = INT.indexOf(o); if (i >= 0) INT.splice(i, 1); }
+  function delInt(o) {
+    var i=INT.indexOf(o); if(i>=0)INT.splice(i,1);
+    if(o.mk){scene.remove(o.mk);o.mk.material.dispose();o.mk=null;}
+  }
   var _v = new THREE.Vector3(), _f = new THREE.Vector3(), _eye = new THREE.Vector3();
   /* 用逻辑视角（而不是上一帧的相机矩阵）算交互目标，按键响应不依赖帧率 */
   function syncView() {
@@ -555,7 +556,7 @@ window.NS.models.ready.then(function startGame() {
 
   /* 交互点浮标：一定范围内把还能用的交互位置点亮，走近了才在屏幕中间出按键提示。
      用 Sprite 挂在场景里，天然被墙挡住（不会隔墙透视），也自带远近缩放。 */
-  var MARK_RANGE = 9.5, markerTex = null;
+  var MARK_RANGE = 4.2, markerTex = null;
   function markerTexture() {
     if (markerTex) return markerTex;
     var c = document.createElement('canvas'); c.width = c.height = 64;
@@ -586,13 +587,14 @@ window.NS.models.ready.then(function startGame() {
       var sp = it.mk, on = false;
       if (show && it.enabled()) {
         var dx = it.pos.x - P.x, dz = it.pos.z - P.z, d = Math.hypot(dx, dz);
-        on = d < MARK_RANGE && d > 0.35;
+        on = d < MARK_RANGE && d > .40 && !it.nightId && !NS.modes.state().boss.on &&
+          clearWalk(P.x,P.z,it.pos.x,it.pos.z,.02,false,.55);
         if (on) {
           sp = sp || markerFor(it);
           sp.position.set(it.pos.x, it.pos.y + 0.24, it.pos.z);
           var k = 1 - Math.min(1, Math.max(0, (d - 1.2) / (MARK_RANGE - 1.2)));
-          sp.material.opacity = 0.22 + 0.66 * k;
-          var s = 0.28 + Math.min(0.2, d * 0.016);
+          sp.material.opacity = 0.18 + 0.5 * k;
+          var s = 0.05 + Math.min(.08, d * .028);
           sp.scale.set(s, s, 1);
         }
       }
@@ -1787,8 +1789,11 @@ window.NS.models.ready.then(function startGame() {
     removeTask('breaker'); removeTask('inv');
     drawRegIdle(); syncAmbience();
   }
-  function toggleRules(on) {
-    G.rulesOpen = on === undefined ? !G.rulesOpen : on;
+  function toggleRules(on,help) {
+    if(G.phoneOpen)togglePhone(false);
+    var change=G.rulesOpen && $('rules').dataset.page!==(help?'help':'map');
+    G.rulesOpen = on === undefined ? (!G.rulesOpen||change) : on;
+    if(G.rulesOpen)guide.open(!!help);
     $('rules').style.display = G.rulesOpen ? 'block' : 'none';
     A.paper(); refreshKeys();
   }
@@ -2049,7 +2054,7 @@ window.NS.models.ready.then(function startGame() {
       var inner = (st >= 3 || hunt) ? 24 : st === 2 ? 24 : st === 1 ? 28 : 32;
       $('vignette').style.background = 'radial-gradient(ellipse at center,rgba(0,0,0,0) ' + inner + '%,rgba(0,0,0,' + vg + ') 100%)';
       $('lines').style.opacity = G.cctvOpen || SET.qual === 'high' ? 0 : hunt || st >= 3 ? 0.24 : st === 2 ? 0.12 : 0.06;
-      $('grain').style.opacity = hunt ? 0.20 : st >= 3 ? 0.16 : st === 2 ? 0.13 : 0.10;
+      $('grain').style.opacity = hunt ? 0.055 : st >= 3 ? 0.040 : 0.021;
     }
   }
   function updateDoors(dt) {
@@ -2151,57 +2156,8 @@ window.NS.models.ready.then(function startGame() {
   var holdT = 0, holdTarget = null;
 
   /* ================= 小地图（N 开关，默认开；10Hz） ================= */
-  var mm = $('minimap'), mmCtx = mm ? mm.getContext('2d') : null, mmOn = true, mmAt = 0;
-  var MM = (function () {            // 只画建筑本体 + 店前人行道；骑车冲出地图时箭头贴边
-    var b = MKT.bounds || [-21, -16, 21, 16];
-    return { x0: b[0] - 1, z0: b[1] - 1, w: (b[2] - b[0]) + 2, h: (b[3] - b[1]) + 4 };
-  })();
-  function mmX(x) { return (x - MM.x0) * mm.width / MM.w; }
-  function mmZ(z) { return (z - MM.z0) * mm.height / MM.h; }
-  function mmDot(x, z, r, col) { mmCtx.fillStyle = col; mmCtx.beginPath(); mmCtx.arc(mmX(x), mmZ(z), r, 0, Math.PI * 2); mmCtx.fill(); }
-  function drawMinimap() {
-    if (!mmCtx) return;
-    var g = mmCtx, sc = mm.width / MM.w, i, c;
-    g.fillStyle = '#0b0e12'; g.fillRect(0, 0, mm.width, mm.height);
-    for (i = 0; i < MKT.zones.length; i++) {                 // 区域底色：室内卖区亮一点，店外压暗
-      var zn = MKT.zones[i];
-      g.fillStyle = zn.dept ? '#1c2735' : '#121a22';
-      for (var zr = 0; zr < zn.rects.length; zr++) {
-        var r = zn.rects[zr];
-        g.fillRect(mmX(r[0]), mmZ(r[1]), (r[2] - r[0]) * sc, (r[3] - r[1]) * sc);
-      }
-    }
-    for (i = 0; i < W.colliders.length; i++) {                 // 墙和家具直接用碰撞体：细长的是墙，其余是家具
-      c = W.colliders[i];
-      var w = c[2] - c[0], h = c[3] - c[1];
-      if (w > 20 || h > 20) continue;
-      g.fillStyle = Math.min(w, h) <= 0.26 ? '#d6dde5' : '#51627a';
-      g.fillRect(mmX(c[0]), mmZ(c[1]), Math.max(1, w * sc), Math.max(1, h * sc));
-    }
-    g.fillStyle = '#c084fc'; HIDE_SPOTS.forEach(function (hs) { g.fillRect(mmX(hs.spot.fx) - 1.5, mmZ(hs.spot.fz) - 1.5, 3, 3); });
-    g.fillStyle = '#4ade80'; (W.milkSupplySpots || []).forEach(function (p) { g.fillRect(mmX(p.x) - 2, mmZ(p.z) - 0.7, 4, 1.4); g.fillRect(mmX(p.x) - 0.7, mmZ(p.z) - 2, 1.4, 4); });
-    var ms = NS.modes && NS.modes.state();
-    if (ms && ms.active && !ms.finished) {
-      if (ms.mode !== 'endless' && (ms.act === 2 || (ms.act === 3 && !ms.hasGun))) mmDot(MKT.cage.gun[0], MKT.cage.gun[2], 3.2, '#ffd166');      // 去围笼拿枪
-      else if (ms.mode !== 'endless' && ms.act === 5) {
-        var tgt = ms.doorKicked ? MKT.poi.scooter : MKT.poi.frontdoor;      // 先踹门，再上电驴
-        mmDot(tgt[0], tgt[2], 3.2, '#2dd4bf');
-      }
-    }
-    if (NS.npc) NS.npc.list().forEach(function (a) {
-      if (!a.active || !a.visible) return;
-      var st = NS.npc.status ? NS.npc.status(a) : null;
-      var hostile = st ? st.attitude === 'hostile' : a.mood === 'angry';
-      /* 只有玩家感觉得到的危险才画成红点：看得见 / 听得见范围内才显示，剩下的只画中性蓝 */
-      var d = Math.hypot(a.x - P.x, a.z - P.z);
-      if (hostile && d > 14) return;
-      mmDot(a.x, a.z, hostile ? 2.6 : 2.2, hostile ? '#e5484d' : '#7dd3fc');
-    });
-    if (NS.net && NS.net.inMatch && NS.net.inMatch()) NS.net.players().forEach(function (p) { if (p.id !== (NS.net.id ? NS.net.id() : null) && p.x !== undefined) mmDot(p.x, p.z, 2.4, '#4ade80'); });
-    var ax = Math.max(4, Math.min(mm.width - 4, mmX(P.x))), az = Math.max(4, Math.min(mm.height - 4, mmZ(P.z)));   // 骑车冲出地图时箭头贴边
-    g.save(); g.translate(ax, az); g.rotate(-P.yaw);       // 屏幕 y 向下 = z 增大；yaw 逆时针为正
-    g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(0, -5.5); g.lineTo(3.6, 4); g.lineTo(0, 2.2); g.lineTo(-3.6, 4); g.closePath(); g.fill(); g.restore();
-  }
+  var mm = $('minimap'),mmOn=true,guide;
+  function drawMinimap(){if(guide)guide.drawMini();}
   function toggleMinimap(on) { mmOn = on === undefined ? !mmOn : on; if (mm) mm.style.display = mmOn ? 'block' : 'none'; if (mmOn) drawMinimap(); }
 
   /* ================= 环境互动的小更新 ================= */
@@ -3224,7 +3180,7 @@ window.NS.models.ready.then(function startGame() {
     CS.on = false; CS.onDone = null; keys = {}; holdTarget = null; holdT = 0;
     ['bars', 'cs-skip', 'start', 'pause', 'dead', 'ending', 'slit'].forEach(function (id) { $(id).style.display = 'none'; });
     ['static', 'flash', 'prompt', 'sub', 'fade', 'cs-sub', 'hurt', 'hurt-dir'].forEach(function (id) { $(id).style.opacity = 0; });
-    updateMarkers(false);
+    updateMarkers(false);if(guide)guide.refresh();
     $('grab-hands').classList.remove('on');
     $('hud').style.opacity = 1; $('toasts').replaceChildren();
     flickT = fxT = 0;
@@ -3315,7 +3271,7 @@ window.NS.models.ready.then(function startGame() {
     after: function (sec, fn) { schedule(sec, fn); },           // 模拟时间定时：暂停 / 菜单不偷跑，检查点恢复时一起清
     sub: sub, phone: phone, subClear: subClear,
     /* 受伤反馈的唯一入口：attacker 可以给 [x, z]，用来转出受击方向楔形 */
-    hurt: function (amount, fromX, fromZ) { hurtFX(amount, fromX, fromZ); },
+    hurt:hurtFX, dragging:function(){return dragging;},
     addTask: addTask, doneTask: doneTask, removeTask: removeTask, setTaskText: setTaskText, pending: pending,   // 经营系统派活用
     addInt: addInt, delInt: delInt,
     holdingE: function(){return !!keys.KeyE;},
@@ -3440,6 +3396,7 @@ window.NS.models.ready.then(function startGame() {
   if (NS.weapons && NS.weapons.init) NS.weapons.init(rocketHost);
   if (NS.modes && NS.modes.init) NS.modes.init(rocketHost);
   if (NS.net && NS.net.init) NS.net.init(rocketHost);
+  guide=NS.attachGuide(rocketHost);
   if (NS.director && NS.director.init) NS.director.init(rocketHost);
   if (NS.onboarding && NS.onboarding.init) NS.onboarding.init(rocketHost);
   if (NS.tension && NS.tension.init) NS.tension.init(rocketHost);
@@ -3557,7 +3514,7 @@ window.NS.models.ready.then(function startGame() {
     if (NS.opening && NS.opening.active()) NS.opening.update(raw);
     if (NS.failShow && NS.failShow.active()) { NS.failShow.update(raw); if (G.over && NS.voice) NS.voice.update(raw); }
     render();
-    if (mmOn && now - mmAt >= 100) { mmAt = now; drawMinimap(); }
+    guide.tick(now,running,mmOn);
   }
 
   /* ================= 输入 ================= */
@@ -3628,8 +3585,8 @@ window.NS.models.ready.then(function startGame() {
       return;
     }
     if (code === 'KeyN') { toggleMinimap(); return; }
-    if (code === 'KeyH') { toggleRules(); return; }
-    if (code === 'KeyQ') { togglePhone(); return; }
+    if (code === 'KeyH'||code==='Tab') { toggleRules(undefined,code==='KeyH'); return; }
+    if (code === 'KeyQ') { if(G.rulesOpen)toggleRules(false); togglePhone(); return; }
     if (code === 'KeyB') {
       var mw = $('memewheel');
       if (mw) mw.classList.toggle('show');
@@ -4062,7 +4019,7 @@ window.NS.models.ready.then(function startGame() {
     update: update, render: render, press: function (c) { onKey(c); }, keys: function () { return keys; }, updateCutscene: function (dt) { time.tick(dt, { paused: true }); updateCutscene(dt); },
     target: function (k) { return findTarget(k || 'E'); },
     countMannequin: countMannequin, spawnFifth: spawnFifth, findPath: findPath, nearestNode: nearestNode,
-    HIDE_SPOTS: HIDE_SPOTS, drawMinimap: drawMinimap, toggleMinimap: toggleMinimap, selectCCTV: selectCCTV, openCCTV: openCCTV,
+    HIDE_SPOTS: HIDE_SPOTS, guide:guide, drawMinimap: drawMinimap, toggleMinimap: toggleMinimap, selectCCTV: selectCCTV, openCCTV: openCCTV,
     addTask: addTask, doneTask: doneTask, pending: pending, removeTask: removeTask, failStats: failStats,
     rocket: NS.Rocket, tattleGate: tattleGate, tattleStart: tattleStart, noise: noiseEvent,
     blackout: blackout, restorePower: restorePower, endBlackout: endBlackout,

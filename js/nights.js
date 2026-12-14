@@ -44,7 +44,7 @@
   }
   NS.attachNightMode = function (st, host, hooks) {
     var seenNotes=new Set(),tape=null, terminal=NS.terminals.create($,host.A);
-    var prompt = null, interactions = [], steps = [], lastKey = '', lastText = '', selected = 0;
+    var prompt = null, interactions = [], steps = [], lastKey = '', lastText = '', selected = 0, side = -1;
     var now = function () { return NS.time.state.realSec; };
     var day = function () { return NS.time.state.day; };
     var guest = function () { return NS.net && NS.net.isGuestMatch(); };
@@ -103,6 +103,7 @@
     }
 
     function focus() {
+      if(side>=0){var extra=extras();if(extra[side])return extra[side];side=-1;}
       var items = choices();
       if (items.length) return items[selected % items.length];
       if (!live()) return null;
@@ -200,7 +201,7 @@
       var same=!force&&lastKey.split('.').slice(0,5).join('.')===id.split('.').slice(0,5).join('.');
       lastKey = id;
       if(same){ interactions.forEach(host.delInt);interactions.length=0; }
-      else { selected = 0; clearInts(); }
+      else { side=-1;selected = 0; clearInts(); }
       document.body.classList.toggle('night-mode',active());
       $('shift-close').hidden = !active() || !n.closed;
       if (!active()) return;
@@ -398,6 +399,8 @@
         } else if (code === 'KeyE' || code === 'Escape') clearDialog();
         return true;
       }
+      if(code==='KeyJ'&&extras().length){side++;if(side>=extras().length)side=-1;host.A.click();return true;}
+      if (code==='KeyZ'&&side>=0){side=-1;host.A.click();return true;}
       if (code === 'KeyZ' && choices().length > 1) {
         selected = (selected+1)%choices().length; host.A.click();
         host.setTaskText('shift_job',taskLabel(focus())); return true;
@@ -412,7 +415,7 @@
     }
     function reset() {
       seenNotes.clear(); tape=null; $('shift-tape').hidden=true;
-      clearInts(); steps=[]; lastKey=''; selected=0;
+      clearInts(); steps=[]; lastKey=''; selected=0;side=-1;
       $('shift-close').hidden = true;
       document.body.classList.remove('night-mode');
       $('clocksub').textContent = '67超市 · 夜班暴走';

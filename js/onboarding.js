@@ -114,14 +114,44 @@
     el.classList.add('on');
   }
 
+  /* 带班提示只在第一次用到对应操作时出现。七夜与快速班共享跳过、按键和存档。 */
+  var nightHints={
+    card:[['WASD','E'],'沿黄线到服务台，对准工牌再按 E。'],
+    box:[['Tab','Shift'],'楼层图上方是后仓。空手时可以按住 Shift 跑。'],
+    fill:[['E'],'抱箱子走得慢。对准苹果货架按住 E，等进度条走满。'],
+    basketA:[['Z'],'按 Z 换目标，也可以和同事分头去拿。'],
+    receipt:[['Q'],'接下来要选小票的去向。手机能翻到当班记录。'],
+    tape:[['1–8','空格'],'进监控后切到对应画面，等时间码稳定再按空格。'],
+    shelfA:[['T'],'手电打开后才能看清批号。记下斜线后面的数。'],
+    claim:[['J'],'按 J 查看临时委托，Z 回到主工单。'],
+    trip:[['T','F'],'听脚步辨方向。先绕过高货架，再到紫色躲藏点按 F。'],
+    quiet:[['Ctrl','T'],'按住 Ctrl 蹲下，关掉手电。别在门口跑。'],
+    supplyCold:[['Z'],'推车可带两箱。收货点和卸货点之间用 Z 切换。'],
+    break:[['Tab'],'看好后仓和餐厅的位置，等会儿可能没空翻地图。']
+  };
+  function guideNight(s,dt){
+    var m=NS.modes.state(),job=NS.modes.nights.focus(),id=job&&job.id,tip=id&&nightHints[id];
+    if(m.act===2){id='rush';tip=[['Shift','E'],'去后仓围笼，等追兵绕远再按住 E。'];}
+    if(m.act===3&&m.hasGun){id='counterplay';tip=[['左键','R'],'等老板露出破绽再反击。没奶弹时按 R。'];}
+    if(!tip||s.done[id]||m.night.closed||m.boss.on||G().cctvOpen||G().phoneOpen||G().rulesOpen||G().hide||NS.modes.nights.choosing()){
+      show(null);s.on=null;return;
+    }
+    s.t[id]=(s.t[id]||0)+dt;
+    if(s.t[id]>7.6){s.done[id]=1;s.on=null;show(null);return;}
+    if(s.on!==id||!el.classList.contains('on')){
+      s.on=id;show({keys:tip[0],text:tip[1]},s);
+    }
+  }
+
   /* ---------- 主循环 ---------- */
   function update(dt) {
-    if (!host || !host.G.started || host.G.over || NS.modes.state().night) { show(null); return; }
+    if (!host || !host.G.started || host.G.over) { show(null); return; }
     var s = state();
     if (!s.started) {
       if (skipRequested()) { finish(true); return; }
       s.started = true; s.x0 = P().x; s.z0 = P().z;
     }
+    if(NS.modes.state().night){if(s.all){show(null);return;}return guideNight(s,dt);}
     if (G().hunt) s.hunted = true;
     if (s.all) { show(null); return; }
     var changed = false;
@@ -183,7 +213,7 @@
   /* 玩家按下的教学相关按键（game.js 的 onKey 转发：hit 表示真的打到了交互目标） */
   function onKey(code, hit) {
     if (!host || !host.G.started || host.G.over) return;
-    if (code === 'KeyP') { skipOne(); return; }
+    if (code === 'KeyP') { if(NS.modes.state().night)finish(true);else skipOne();return; }
     var s = state();
     if (s.all) return;
     if (code === 'KeyR' && hit) s.reloaded = true;

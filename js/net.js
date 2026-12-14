@@ -338,7 +338,8 @@
     if (m.t === 'hurt' && m.from === st.hostId && m.targetId === st.id) {
       if (m.kx || m.kz) host.applyKnockback(m.kx, m.kz);
       if (m.splash && NS.slimeFX) NS.slimeFX.splashScreen(0.55, 2);
-      if (host.hurt) host.hurt(m.amount || 20);          // 客机也要看得见自己挨打
+      var source=m.by&&NS.npc.get(m.by);
+      if (host.hurt) host.hurt(m.amount||20,source&&source.x,source&&source.z,m.by);          // 客机也要看得见自己挨打
     }
     if (m.t === 'hit_credit' && m.from === st.hostId && m.targetId === st.id) {
       if (m.hitType === 'enemy' || m.hitType === 'boss') {

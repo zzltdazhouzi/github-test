@@ -82,7 +82,9 @@ async function duel(p) {
 }
 export async function finale(p) {
   const {read,shot,press,interact,walk,face,pose,key}=p;
+  const routeOpen=async id=>{const route=await read('(()=>{const D=NS.debug;return D.guide.plan([D.P.x,D.P.z],NS.marketData.stations.'+id+'.stand)})()');assert(route.length,id+' wayfinding after unlocking');};
   await interact([-7.1,-11.1],[-7.1,-12],/撬开/,'NS.modes.state().cageOpen',true);
+  await routeOpen('cageGun');
   await interact([-7.1,-13.5],[-7.1,-15],/抄起/);await shot('night-7-cage');
   await walk(-13,11.3,true);await face(-13,12.6);
   if((await pose()).hp<60){await press('KeyF');await delay(5900);await press('KeyF');await face(-13,12.6);}
@@ -94,6 +96,7 @@ export async function finale(p) {
   await walk(0,14.1,true);await face(0,15.9);
   assert.match((await pose()).prompt||'',/正门|踹开/);
   await press('KeyE');await delay(400);
+  await routeOpen('scooter');
   await p.go(0,17.6);await p.go(1.45,17.8);await face(3.2,17.9);
   assert.match((await pose()).prompt,/跨上/);
   await press('KeyE');await key('KeyW',true);

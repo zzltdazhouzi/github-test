@@ -168,7 +168,7 @@ function request(req, res) {
   if (reqPath === '/') reqPath = '/index.html';
   var ext = path.extname(reqPath).toLowerCase();
   var cleanSegments = reqPath.split('/').every(function (part) { return part !== '..' && part !== '.'; });
-  var allowed = cleanSegments && (reqPath === '/index.html' || reqPath === '/three.min.js' ||
+  var allowed = cleanSegments && (reqPath === '/index.html' || reqPath === '/assets/ui/shift.css' || reqPath === '/three.min.js' ||
     /^\/js\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.js$/.test(reqPath) ||
     /^\/assets\/models\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.(?:glb|gltf|bin|png|jpe?g|webp)$/i.test(reqPath) ||
     ((/^\/assets\/(?:tex|audio|voice)\/[a-z0-9_./-]+$/i.test(reqPath) ||

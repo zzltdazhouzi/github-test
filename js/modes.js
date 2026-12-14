@@ -114,14 +114,13 @@
     /* 打击感：红色边缘 + 方向楔形 + 血条脉冲 + 闷响。攻击者位置能拿到就朝它转。 */
     if (host.hurt) {
       var src = by && NS.npc && NS.npc.get ? NS.npc.get(by) : null;
-      host.hurt(amount || 20, src ? src.x : undefined, src ? src.z : undefined);
+      host.hurt(amount,src&&src.x,src&&src.z,by);
     }
     syncHud();
     if (st.hp <= 0) {
       if (host.caught) host.caught(by || 'clown');
       return true;
     }
-    if (host.toast) host.toast('受到攻击 -' + Math.round(amount) + ' HP（剩余 ' + Math.ceil(st.hp) + '）');
     return true;
   }
 
@@ -179,21 +178,6 @@
       hph.classList.toggle('show', st.active && !st.finished);
       var hpf = $('hp-fill'); if (hpf) hpf.style.width = Math.max(0, Math.min(100, (st.hp / st.maxHp) * 100)) + '%';
       var hpt = $('hp-txt'); if (hpt) hpt.textContent = '心态 / HP ' + Math.ceil(st.hp) + '/' + st.maxHp;
-    }
-    var kn = $('key-nav');
-    if (kn) {
-      var showNav = st.active && !st.finished && st.hasKey && !st.scooterOn && host && host.P;
-      kn.classList.toggle('show', !!showNav);
-      if (showNav) {
-        var target = st.doorKicked ? NS.marketData.poi.scooter : NS.marketData.poi.frontdoor;
-        var tgtX = target[0], tgtZ = target[2];
-        var distM = Math.round(Math.hypot(tgtX - host.P.x, tgtZ - host.P.z));
-        var fx = -Math.sin(host.P.yaw), fz = -Math.cos(host.P.yaw), dx = tgtX - host.P.x, dz = tgtZ - host.P.z;
-        var deg = Math.round(Math.atan2(fx * dz - fz * dx, fx * dx + fz * dz) * 180 / Math.PI);     // 目标相对视线的方位角，屏幕顺时针为正
-        var html = '<span style="display:inline-block;transform:rotate(' + deg + 'deg)">↑</span> ' +
-          (st.doorKicked ? '🛵 冲向门外小电驴（距 ' : '🔑 钥匙到手！冲向正门踹开（距 ') + distM + 'm）';
-        if (kn._h !== html) { kn._h = html; kn.innerHTML = html; }
-      }
     }
   }
 
@@ -958,6 +942,7 @@
     setAct: setAct,
     evaluateStoryTransitions: evaluateStoryTransitions,
     canReportStory: canReportStory,
+    reportReady:function(){return isGuest()?guestCanReport:reportReady();},
     tryReportStory: tryReportStory,
     canChallengeBoss: canChallengeBoss,
     tryChallengeBoss: tryChallengeBoss,

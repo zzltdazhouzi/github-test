@@ -439,6 +439,8 @@ func runSmokeHTTPCheck(baseURL string) error {
 		"/",
 		"/three.min.js",
 		"/js/game.js",
+		"/js/wayfinding.js",
+		"/assets/ui/shift.css",
 		"/js/vendor/gltf-loader.js",
 		"/assets/models/retail/checkout_lane_220.glb",
 		"/js/core/event-bus.js",

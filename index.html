@@ -406,6 +406,7 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 .night-mode #clocksub{color:#f1dfbe;letter-spacing:1px}
 .night-mode:has(#shift-terminal:not([hidden])) #prompt{display:none}
 </style>
+<link rel="stylesheet" href="assets/ui/shift.css">
 </head>
 <body>
 <div id="stock-load"><b>67 <span>超市</span></b><progress id="art-meter" max="1" value="0"></progress><span id="art-label">开店准备</span></div>
@@ -428,21 +429,29 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
   <div id="hurt-dir"></div>
   <div id="clock">00:00</div>
   <div id="clocksub">67超市 · 夜班暴走</div>
-  <div id="tasks"><div class="hd">当前目标</div><div id="tasklist"></div></div>
+  <div id="zone-now"></div>
+  <div id="tasks">
+    <div class="hd"><span id="task-head">本班任务</span><span id="task-range"></span></div>
+    <div id="night-work" hidden></div><div id="tasklist"></div>
+    <div id="job-pin" hidden></div><div id="task-tip"></div><div id="task-offer"></div>
+  </div>
+  <div id="way" hidden><i></i><span></span></div>
+  <div id="people"></div>
+  <div id="relock" hidden>点击画面接管视角　·　也可以按住左键拖动</div>
+  <div id="carry-tag"></div><div id="damage-name"></div>
   <div id="boss-hud">
     <div id="boss-phase-txt">胖小丑老板 420/420</div>
     <div class="bar-wrap"><div id="boss-hp-fill"></div></div>
     <div class="bar-wrap slime"><div id="boss-slime-fill"></div></div>
   </div>
-  <div id="key-nav"></div>
-  <canvas id="minimap" width="220" height="180" aria-label="小地图"></canvas>
+  <canvas id="minimap" width="396" height="324" aria-label="小地图"></canvas>
   <div id="wave-hud"><span id="wave-txt">第 1 波</span></div>
   <div id="scooter-hud"><div>小电驴极速跑路中（W加速 · A/D转向 · V切视角 · 空格喇叭）</div><div id="scooter-bar"><div id="scooter-fill"></div></div></div>
   <div id="rescue-hud"><span id="rescue-txt">倒地救援倒计时 20s</span></div>
   <div id="cross"></div>
   <div id="hitmarker">✕</div>
   <div id="hitpop"></div>
-  <div id="hp-hud"><div id="hp-txt">心态 / HP 100/100</div><div id="hp-bar"><div id="hp-fill"></div></div></div>
+  <div id="hp-hud"><div id="guard-count"></div><div id="hp-txt">心态 / HP 100/100</div><div id="hp-bar"><div id="hp-fill"></div></div></div>
   <div id="prompt"></div>
   <div id="holdbar"><i></i></div>
   <div id="coach"><span class="ck"></span><span class="ct"></span><span class="cd"></span></div>
@@ -455,9 +464,7 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
     <div><span id="ammo-cnt">6/6</span> <span id="ammo-res">备弹 18</span></div>
     <div id="ammo-switch">V 切换 · R 换弹 · U 牛奶陷阱</div>
   </div>
-  <div id="keys">
-    <b>WASD</b>移动 &nbsp; <b>Shift</b>跑 &nbsp; <span id="keys-gun" style="display:none"><b>左键</b>开火 &nbsp; <b>R</b>换弹 &nbsp; <b>V</b>切武器 &nbsp; </span><b>E</b>互动/救人 &nbsp; <b>F</b>躲藏 &nbsp; <b>G</b>火箭救场 &nbsp; <b>B</b>表情轮盘 &nbsp; <b>T</b>手电 &nbsp; <b>N</b>小地图 &nbsp; <b>P</b>跳过带班 &nbsp; <b>Esc</b>暂停
-  </div>
+  <div id="keys"><b>Tab</b>楼层图　<b>Q</b>手机　<b>H</b>操作<span id="keys-gun" style="display:none">　<b>R</b>装填</span></div>
 </div>
 
 <div id="affix-card"><div id="affix-name"></div><div id="affix-desc"></div></div>
@@ -525,11 +532,32 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
   <div id="ph-body"></div>
 </div>
 
-<div id="rules">
-  <h2>夜班工作清单</h2>
-  <div class="rsub">67超市 24H</div>
-  <ol></ol>
-  <div class="rclose">按 H 收起</div>
+<div id="rules" data-page="map">
+  <header><b>67 超市</b><strong id="floor-area"></strong><span>Tab 楼层图　 H 操作　 再按收起</span></header>
+  <div id="floor-layout">
+    <canvas id="floor-map" width="1320" height="1080" aria-label="超市楼层图"></canvas>
+    <section><h2>当班工单</h2><strong id="floor-goal"></strong>
+      <p id="floor-jobs"></p><p id="floor-clue"></p><p id="floor-proof"></p><p id="floor-links"></p>
+      <footer><b>◆</b> 当前目标　<i>◆</i> 可选工作<br>隐　躲藏点　　补　牛奶补给<br>Q 翻查消息　 Z 切换工单　 J 看支线</footer>
+    </section>
+  </div>
+  <div id="floor-help">
+    <section><h2>上班须知</h2>
+      <p>W A S D 移动　 鼠标转身　 Shift 跑</p>
+      <p>对准物品按 E。有进度条就按住，完成前别走开。</p>
+      <p>F 躲进柜子或离开　 Ctrl 蹲下　 C 切换蹲姿</p>
+      <p>T 手电　 Q 查线索　 N 小地图开关</p>
+      <p>根据监控画面按 1–8 切换，空格留证，E 退出。</p>
+      <p>P 跳过带班　 M 静音　 Esc 暂停</p>
+    </section>
+    <section><h2>临时情况</h2>
+      <p>黄色路线避开固定障碍。遇到追兵，绕过高货架再躲。站着不动也会被手电照到。</p>
+      <p>携带货物会减速。辣条是全班的班费，花掉以前和队友商量好。</p>
+      <p>G 呼叫火箭　B 表情　靠近倒地同事按 E 救援</p>
+      <p>有装备后，左键使用，右键瞄准，R 装填，V 切换，U 铺奶渍。</p>
+      <p>撤离时 W 加速，A / D 转向，空格按喇叭。</p>
+    </section>
+  </div>
 </div>
 
 <div id="receipt"></div>
@@ -551,18 +579,19 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 
 <div id="start" class="screen menu-screen">
   <div class="menu-content">
-    <div class="shift-label"><i aria-hidden="true"></i>67超市 24H <time>00:00</time></div>
-    <h1>夜班</h1>
+    <div class="shift-label"><i aria-hidden="true"></i>24 小时营业　 /　 00:00 — 06:00</div>
+    <h1><span>夜班</span><em>67<small>超市</small></em></h1>
     <p class="intro" id="start-intro"></p>
     <div class="menu-actions">
       <div class="mode-group">
         <button class="mode-btn on" data-mode="nights" type="button">七夜异变</button>
         <button class="mode-btn" data-mode="story" type="button">五幕快速班</button>
-        <button class="mode-btn" data-mode="endless" type="button">无尽黑市波次</button>
+        <button class="mode-btn" data-mode="endless" type="button">无尽波次</button>
       </div>
       <button class="menu-action" id="continue-night" hidden type="button"></button>
       <button class="menu-action" id="gobtn" type="button">开始第一夜</button>
-      <label class="coach-opt"><input id="opt-skip-coach" type="checkbox">老手：跳过带班提示（局内按 P 也能随时跳过）</label>
+      <label class="coach-opt"><input id="opt-skip-coach" type="checkbox">跳过带班提示　·　游戏中可按 P 跳过</label>
+      <details class="menu-details" id="team-panel" name="start-tools"><summary>联机值班　<small>2–4 人</small></summary>
       <div class="lan-box">
         <div><b>局域网 / Radmin VPN 联机（最多 4 人）</b> · 本机地址：<code id="lan-ip">检测中...</code> <button class="lan-btn" id="btn-lan-copy" type="button">复制地址</button></div>
         <div class="lan-row">
@@ -584,7 +613,7 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
         </div>
         <div id="lan-status" style="color:#ffd54f;margin-top:6px">单人模式（未开启联机）</div>
         <div id="lan-peers"></div>
-      </div>
+      </div></details>
       <div class="diff-row">
         <span>班次难度</span>
         <div class="diff-group">
@@ -709,6 +738,7 @@ body.desktop-app .btn.desktop-only{display:inline-flex!important;align-items:cen
 <script src="js/director.js"></script>
 <script src="js/onboarding.js"></script>
 <script src="js/tension.js"></script>
+<script src="js/wayfinding.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>
