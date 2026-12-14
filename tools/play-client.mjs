@@ -80,10 +80,19 @@ export async function browser(run){
     }
     await run(page);
   }finally{
+    // Chromium on Windows may still be writing the isolated profile after the main process exits.
+    const open=sockets.find(s=>s.readyState===1);
+    if(open)open.send(JSON.stringify({id:2147483646,method:'Browser.close'}));
+    if(open)await Promise.race([done,delay(2400)]);
     for(const s of sockets)s.close();
-    p.kill();
-    await Promise.race([done,delay(2500)]);
-    rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:200});
+    if(p.exitCode===null&&p.signalCode===null)p.kill();
+    await Promise.race([done,delay(3000)]);
+    assert.equal(path.dirname(dir),path.resolve(tmpdir()));
+    assert(/^market67-v6-[a-zA-Z0-9]+$/.test(path.basename(dir)));
+    for(let i=0;i<18;i++){
+      try{rmSync(dir,{recursive:true,force:true});break;}
+      catch(e){if(i===17||!['EPERM','EACCES','EBUSY','ENOTEMPTY'].includes(e.code))throw e;await delay(180+i*80);}
+    }
   }
 }
 function controls({read,click,key,press,errors}){

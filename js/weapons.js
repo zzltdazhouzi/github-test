@@ -440,13 +440,14 @@
     }
   }
 
-  function hitMelee(def, x, z, dx, dz) {
+  function hitMelee(def, x, z, dx, dz, peer) {
     if (host.onWeaponHit) {
-      host.onWeaponHit({
-        x: x + dx * 1.35, y: 1.0, z: z + dz * 1.35,
+      var hit = host.onWeaponHit({
+        remotePlayer:peer, x: x + dx * 1.35, y: 1.0, z: z + dz * 1.35,
         vx: dx * 10, vz: dz * 10, fromX: x, fromZ: z,
         damage: def.damage, slime: def.slime, knock: def.knock, radius: 1.75, melee: true
       });
+      if (peer && hit && hit.type!=='duplicate') NS.net.creditHit(peer,hit,false);
     }
   }
 
@@ -514,10 +515,13 @@
     return true;
   }
 
-  function placeTrap() {
+  function placeTrap(peer) {
     if (st.trapsLeft <= 0 || !host || !host.scene) return false;
+    if (NS.net && NS.net.isGuestMatch()) return NS.net.useFixture('trap',false);
+    if (!peer && (host.playerHidden() || host.G.cctvOpen || NS.net.isDowned()))return false;
     st.trapsLeft--;
-    spawnTrap(host.P.x, host.P.z, host.now() + 35, 0.75, 0.92);
+    var pos=peer||host.P;
+    spawnTrap(pos.x, pos.z, host.now() + 35, 0.75, 0.92);
     if (host.A && host.A.milkSplat) host.A.milkSplat(0, 0.7);
     host.sub('布置了强力奶渍陷阱！', false, 1800);
     updateWeaponHud();
@@ -849,6 +853,28 @@
     return false;
   }
 
+  // Equipment is shared. Each worker carries their own milk, while floor spills are simulated once on the host.
+  function gearSnapshot(){
+    return {owned:st.owned,magBonus:st.magBonus,reloadSpeedMul:st.reloadSpeedMul,infiniteAmmo:st.infiniteAmmo,
+      trapsLeft:st.trapsLeft,patches:traps.filter(function(t){return !t.used;}).map(function(t){
+        return [t.x,t.z,t.until,t.radius,t.opacity];})};
+  }
+  function applyGear(d){
+    var dirty=st.trapsLeft!==d.trapsLeft||st.magBonus!==d.magBonus||st.infiniteAmmo!==d.infiniteAmmo;
+    if(st.unlocked && d.magBonus>st.magBonus && !curDef().melee)st.mag+=d.magBonus-st.magBonus;
+    st.trapsLeft=d.trapsLeft;st.magBonus=d.magBonus;st.reloadSpeedMul=d.reloadSpeedMul;st.infiniteAmmo=d.infiniteAmmo;
+    st.owned=d.owned.slice();
+    if(dirty)updateWeaponHud();
+    var matches=function(t,item){return t.x===item[0]&&t.z===item[1]&&t.until===item[2];};
+    traps=traps.filter(function(t){
+      if(d.patches.some(function(item){return matches(t,item);}))return true;
+      NS.disposeModel(t.mesh);return false;
+    });
+    d.patches.forEach(function(item){
+      if(item[2]>=host.now()&&!traps.some(function(t){return matches(t,item);}))spawnTrap.apply(null,item);
+    });
+  }
+
   /* 弹药面板：只改现有元素的内容，不整块重写——否则 index.html 里那几行静态样式和
      「V 切换 · R 换弹 · U 牛奶陷阱」提示会在第一次刷新时被 innerHTML 冲掉。 */
   function updateWeaponHud() {
@@ -893,6 +919,7 @@
     unlock: unlockWeapon,
     switchWeapon: switchWeapon,
     placeTrap: placeTrap,
+    gearSnapshot:gearSnapshot, applyGear:applyGear,
     checkTraps: checkTraps,
     triggerMilkFace: triggerMilkFace,
     setADS: function (on) { st.adsWant = !!on; },
@@ -913,7 +940,7 @@
     decalsCount: function () { return decals.length; },
     clearAll: clearAll,
     confirmHit: showHitmarker,
-    remoteMelee: function (x, z, dx, dz) { hitMelee(WEAPONS.mop_melee, x, z, dx, dz); },
+    remoteMelee: function (x, z, dx, dz, peer) { hitMelee(WEAPONS.mop_melee, x, z, dx, dz, peer); },
     save: function () {
       var active = traps.filter(function (trap) { return !trap.used; }).map(function (trap) {
         return { x: trap.x, z: trap.z, until: trap.until, radius: trap.radius, opacity: trap.opacity };

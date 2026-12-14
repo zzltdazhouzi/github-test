@@ -43,7 +43,7 @@
       started: NS.time.state.realSec, changed: NS.time.state.realSec, flags: {}, actionLog: [] };
   }
   NS.attachNightMode = function (st, host, hooks) {
-    var tape=null, terminal=NS.terminals.create($,host.A);
+    var seenNotes=new Set(),tape=null, terminal=NS.terminals.create($,host.A);
     var prompt = null, interactions = [], steps = [], lastKey = '', lastText = '', selected = 0;
     var now = function () { return NS.time.state.realSec; };
     var day = function () { return NS.time.state.day; };
@@ -170,7 +170,7 @@
     function bind(t) {
       var s = M.stations[t.at];
       var obj = {
-        pos:new host.THREE.Vector3().fromArray(s.point), key:'E', prio:t.optional?4:10, range:3.45, rangeMul:1, angle:1.1,
+        nightId:t.id, pos:new host.THREE.Vector3().fromArray(s.point), key:'E', prio:t.optional?4:10, range:3.45, rangeMul:1, angle:1.1,
         enabled:function () { return live() && !prompt && (!t.expires||t.expires>now()); },
         near:function () { return reachable(host.P,t.at); },
         label:function () { return conditions(t,host.P) || '<b>E</b> ' + (t.hold ? '按住 · ' : '') + t.label; },
@@ -189,6 +189,12 @@
     }
     function refresh(force) {
       var n = st.night;
+      if(guest() && active())n.notes.forEach(function(m,i){
+        var key=[day(),m.seq,m.from,m.text].join('/');
+        if(seenNotes.has(key))return;
+        seenNotes.add(key);
+        host.phone(m.from,m.text,{quiet:i!==n.notes.length-1});
+      });
       var id = active() ? [day(),n.seq,n.page,n.closed,st.act,extraKey(n)].join('.') : '';
       if (!force && id === lastKey) return;
       var same=!force&&lastKey.split('.').slice(0,5).join('.')===id.split('.').slice(0,5).join('.');
@@ -405,7 +411,7 @@
       refresh(false);
     }
     function reset() {
-      tape=null; $('shift-tape').hidden=true;
+      seenNotes.clear(); tape=null; $('shift-tape').hidden=true;
       clearInts(); steps=[]; lastKey=''; selected=0;
       $('shift-close').hidden = true;
       document.body.classList.remove('night-mode');

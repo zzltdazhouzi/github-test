@@ -20,7 +20,7 @@
 
   var host = null, agents = [], byId = {}, log = [], time = 0, started = false, schedT = 0;
   var trail = [], trailT = 0, playerSlow = 1, slowUntil = 0;
-  var soldiers = [], portals = [];
+  var soldiers = [], portals = [], portalSeq = 0;
   var convIndex = null, convSeq = 0;
   var _v3 = null;
 
@@ -350,6 +350,8 @@
       o.dyn = true;
       if (o.prio === undefined) o.prio = 2;
     }
+    if(!o.shared)o.shared='npc-'+a.id+'-'+a.ints.length;
+    if(!o.range){o.range=2.4;o.rangeMul=1;}
     var it = host.addInt(o); a.ints.push(it); return it;
   }
 
@@ -435,7 +437,14 @@
     g.add(ring); g.add(disc); g.position.set(a.x, 1.05, a.z); g.rotation.y = a.yaw;
     host.scene.add(g);
     var p = { g: g, x: a.x, z: a.z, tx: tx, tz: tz, until: time + (o.dur || 20), by: a.id, used: false };
-    p.int = host.addInt({
+    p.uid=o.uid||'portal-'+(++portalSeq);
+    p.int = host.addInt({shared:p.uid,range:1.5,rangeMul:1,remote:function(actor){
+      if(p.used)return;
+      p.used=true;
+      NS.net.nightReply(actor.id,'换了一条走道','jump',[p.tx,p.tz]);
+      if(o.onUse)o.onUse();
+      emit('portal:use',{by:p.by,x:p.tx,z:p.tz});closePortal(p);
+    },
       key: 'E', pos: new THREE.Vector3(p.x, 1.05, p.z), prio: 3,
       near: function () { return !p.used && Math.hypot(host.P.x - p.x, host.P.z - p.z) < 1.5; },
       enabled: function () { return !p.used; },
@@ -443,7 +452,7 @@
       act: function () { usePortal(p, o); }
     });
     portals.push(p);
-    emit('portal:open', { by: a.id, x: a.x, z: a.z });
+    if(!o.uid)emit('portal:open', { by: a.id, x: a.x, z: a.z });
     return p;
   }
   function usePortal(p, o) {
@@ -465,9 +474,55 @@
   }
   function closePortal(p) {
     host.delInt(p.int);
-    host.scene.remove(p.g);
+    NS.disposeModel(p.g);
     var i = portals.indexOf(p); if (i >= 0) portals.splice(i, 1);
   }
+  function netFixtures() {
+    return {
+      portals:portals.map(function(p){return {id:p.uid,x:p.x,z:p.z,tx:p.tx,tz:p.tz,yaw:p.g.rotation.y,by:p.by,until:p.until};}),
+      soldiers:soldiers.map(function(s){return [s.g.position.x,s.g.position.z,s.g.rotation.y,s.until];})
+    };
+  }
+  function applyFixtures(data) {
+    if(!data||!NS.net.isGuestMatch())return;
+    portals.slice().forEach(function(p){if(!data.portals.some(function(v){return v.id===p.uid;}))closePortal(p);});
+    data.portals.forEach(function(v){
+      if(!portals.some(function(p){return p.uid===v.id;})){
+        openPortal({x:v.x,z:v.z,id:v.by,yaw:v.yaw},v.tx,v.tz,{uid:v.id,dur:v.until-time});
+      }
+    });
+    for(var j=soldiers.length-1;j>=0;j--){
+      var s=soldiers[j];
+      if(data.soldiers.some(function(v){return v[0]===s.g.position.x&&v[1]===s.g.position.z;}))continue;
+      NS.disposeModel(s.g);NS.nav.removeCollider(s.col);soldiers.splice(j,1);
+    }
+    data.soldiers.forEach(function(v){
+      var x=v[0],z=v[1];
+      if(soldiers.some(function(s){return s.g.position.x===x&&s.g.position.z===z;}))return;
+      var g=soldierMesh(),col=[x-0.32,z-0.32,x+0.32,z+0.32];
+      g.position.set(x,0,z);g.rotation.y=v[2];host.scene.add(g);NS.nav.addCollider(col);
+      soldiers.push({g:g,col:col,until:v[3]});
+    });
+  }
+  function syncActor(a,d) {
+    a.netStatus=d.status;a.alert=d.alert;a.actId=d.act||'';
+    a.st.stage=d.stage;a.st.found=!!d.found;a.anger=d.anger||0;a.cd=d.cd||{};
+    a.conv=d.talking?'remote':null;a.speed=d.speed||0;
+    if(d.payment&&!a.netOffer) {
+      a.netOffer=addInt(a,{key:'E',shared:'pay-'+a.id,range:2.1,rangeMul:1,
+        enabled:function(){return a.active&&!a.conv;},
+        near:function(){return dist(a,host.P.x,host.P.z)<2.1;},
+        label:function(){return '<b>E</b> 给卸货工 2 包棍母辣条';},act:function(){}});
+    }
+    if(!d.payment&&a.netOffer){
+      host.delInt(a.netOffer);
+      a.ints=a.ints.filter(function(o){return o!==a.netOffer;});
+      a.netOffer=null;
+    }
+    a.ints.forEach(function(o){if(o.dyn)o.pos.set(a.x,o.posY||1.15,a.z);});
+  }
+
+
   function updatePortals() {
     for (var i = portals.length - 1; i >= 0; i--) {
       var p = portals[i];
@@ -591,6 +646,7 @@
     var w = world(), i, j, a;
     if (NS.net && NS.net.isGuestMatch()) {
       agents.forEach(function (npc) { animate(npc, dt); });
+      portals.forEach(function(p){p.g.rotation.z+=dt*2;});
       return;
     }
     sampleTrail(dt);
@@ -734,6 +790,7 @@
     force: function (id, act) { var a = byId[id]; return a ? force(a, act) : false; },
     say: function (id, line, o) { var a = byId[id]; return a ? say(a, line, o) : sayAt(line, posOf(id) ? posOf(id).x : 0, posOf(id) ? posOf(id).z : 0, o); },
     sayAt: sayAt, soldiers: summonSoldiers, portal: openPortal,
+    netFixtures:netFixtures,applyFixtures:applyFixtures,syncActor:syncActor,
     portalList: function () { return portals.map(function (p) { return { x: p.x, z: p.z, tx: p.tx, tz: p.tz, by: p.by, used: p.used, left: Math.round((p.until - time) * 10) / 10 }; }); },
     slow: function () { return playerSlow; }, seed: seed,
     stats: function () { return { agents: agents.length, soldiers: soldiers.length, portals: portals.length, trail: trail.length }; }

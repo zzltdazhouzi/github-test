@@ -83,7 +83,7 @@
   /* 临时给玩家的「付辣条」交互 */
   function offerPay(a, w, n, label) {
     revokePay(a);
-    a.payInt = N.addInt(a, {
+    a.payInt = N.addInt(a, {shared:'pay-'+a.id,range:2.1,rangeMul:1,
       key: 'E', posY: 0.95,
       near: function () { return a.active && N.dist(a, w.P.x, w.P.z) < 2.1; },
       enabled: function () { return a.active && !a.conv; },
@@ -625,15 +625,16 @@
         key: 'E', posY: 1.45, prio: 1,
         near: function () { return a.active && N.dist(a, w.P.x, w.P.z) < 2.4; },
         enabled: function () { return a.active && a.st.stage !== 'out' && !a.conv && !N.onCd(a, 'flash') && (!w.market || !w.market.firstBroken()); },
-        label: function () { return '<b>E</b> 买发高爆闪光弹震慑追兵（2 包棍母辣条）'; },
-        act: function () {
+        label: function () { return '<b>E</b> 请他开强光引开追兵（2 包棍母辣条）'; },
+        act: function (actor) {
+          var source=actor||w.P;
           if (!N.pay(2, 'flash')) { N.say(a, 'iron_jarvis_no', { prio: 1 }); return; }
           N.cd(a, 'flash', 25);
           N.say(a, 'iron_repair', { prio: 2, force: true });
           if (NS.audio && NS.audio.bossShockwave) NS.audio.bossShockwave();
-          if (NS.npc && NS.npc.stunNearby) NS.npc.stunNearby(w.P.x, w.P.z, 14, 4.5);
+          if (NS.npc && NS.npc.stunNearby) NS.npc.stunNearby(source.x,source.z,14,4.5);
           if (NS.modes && NS.modes.stunEnemies) NS.modes.stunEnemies(4.5);
-          w.emit('iron:flash', { x: w.P.x, z: w.P.z });
+          w.emit('iron:flash',{x:source.x,z:source.z});
         }
       });
     }

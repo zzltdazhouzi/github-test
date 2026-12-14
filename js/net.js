@@ -2,7 +2,8 @@
 (function () {
   'use strict';
   var NS = (window.NS = window.NS || {});
-  var host = null, matchSequence = 0;
+  var host = null, crew=null, matchSequence = 0;
+  var retired=new Set();
 
   var st = {
     active: false,
@@ -117,6 +118,7 @@
         crouch: false, downed: false, rescueLeft: 0, hasGun: false, weapon: 'm870', ride: false,
         shootUntil: 0, bubbleUntil: 0, model: null, hp: 100, invulnUntil: 0, rescueUntil: 0, fireAt: 0
       };
+      if(st.isHost && st.matchId)p.armor=NS.modes.state().buffs.armor||0;
       st.peers[info.id] = p;
       ensurePeerVisual(p);
     } else {
@@ -203,7 +205,7 @@
 
   function closeWS() {
     var ws = st.ws;
-    st.ws = null;
+    st.ws = null; retired.clear();
     if (ws) ws.close();
     st.active = st.isHost = st.connected = false;
     st.id = st.hostId = st.matchId = st.matchMode = '';
@@ -260,6 +262,7 @@
 
   function beginGuestMatch(m) {
     if (st.matchId === m.matchId) return;
+    if (st.matchId) retired.add(st.matchId);
     st.matchId = m.matchId;
     st.matchMode = m.mode === 'nights' ? 'nights' : m.mode === 'endless' ? 'endless' : 'story';
     st.ffMilk = m.ffMilk !== false;
@@ -296,6 +299,7 @@
     if (!st.connected) return;
     if (m.t === 'start_match' || m.t === 'state') {
       if (st.isHost || m.from !== st.hostId || !m.matchId) return;
+      if (retired.has(m.matchId))return;
       beginGuestMatch(m);
       if (m.t === 'state') applyWorld(m);
       return;
@@ -304,16 +308,19 @@
     var peer = st.peers[m.from];
     if (m.t === 'cstate' && st.isHost && peer) {
       if (![m.x, m.z, m.yaw].every(Number.isFinite)) return;
+      if(!NS.modes.state().scooterOn && !host.inWorld(m.x,m.z))return;
+      if(Math.abs(m.x)>24 || m.z < -19 || m.z > 68)return;
       peer.tx = m.x; peer.tz = m.z; peer.tyaw = m.yaw;
-      peer.crouch = !!m.crouch; peer.hidden = !!m.hidden;
-      peer.weapon = m.weapon;
+      peer.crouch = !!m.crouch; peer.hidden = !!m.hidden && NS.marketData.hideSpots.some(function(h){return Math.hypot(m.x-h.x,m.z-h.z)<0.27;});
+      peer.weapon = NS.weapons.state().owned.includes(m.weapon)?m.weapon:'shotgun';
+      crew.updatePeer(peer,m);
       return;
     }
     if (m.t === 'fire' && peer) receiveFire(m, peer);
     if (m.t === 'melee' && peer && st.isHost && canAttack(peer, 'mop_melee') &&
         Number.isFinite(m.dx) && Number.isFinite(m.dz) && Math.hypot(m.dx, m.dz) <= 1.01) {
-      peer.fireAt = performance.now() + 450;
-      NS.weapons.remoteMelee(peer.tx, peer.tz, m.dx, m.dz);
+      peer.fireAt = host.now() + NS.weapons.defs.mop_melee.fireCd;
+      NS.weapons.remoteMelee(peer.tx, peer.tz, m.dx, m.dz,peer.id);
     }
     if (m.t === 'meme') {
       var who = st.peers[m.from];
@@ -322,7 +329,7 @@
       if (m.lineId && NS.voice) NS.voice.say(m.lineId, { prio: 2 });
       return;
     }
-    if (m.t === 'milkface' && m.targetId === st.id) {
+    if (m.t === 'milkface' && m.from === st.hostId && st.ffMilk && m.targetId === st.id) {
       if (NS.weapons && NS.weapons.triggerMilkFace) NS.weapons.triggerMilkFace(2.6);
       if (NS.voice) NS.voice.say('mj_milkface', { prio: 3, force: true });
       if (host && host.toast) host.toast('队友给你糊了一脸过期牛奶！');
@@ -346,28 +353,20 @@
       host.toast('已拉起队友！');
     }
     if (m.t === 'rescue' && st.isHost && peer) rescue(peer, m.targetId);
-    if (m.t === 'interact' && st.isHost && peer && !peer.downed && !st.failed) {
+    if (m.t === 'interact' && st.isHost && peer && crew.available(peer)) {
+      if (m.kind==='hold'||m.kind==='commit'){crew.handle(peer,m);return;}
       if (m.kind === 'report' || m.kind === 'challenge') {
         var actorPos = { x: peer.tx, z: peer.tz };
         if (m.kind === 'report') NS.modes.tryReportStory(actorPos);
         else NS.modes.tryChallengeBoss(actorPos);
         return;
       }
-      var W = host.W, action = null, pos = null, range = 0;
-      if (m.kind === 'cage' && W.cageDoor) { action = NS.modes.tryOpenCage; pos = W.cageDoor.pos; range = 2.8; }
-      if (m.kind === 'gun' && W.cageDoor && W.cageDoor.open) { action = NS.modes.pickupGun; pos = W.cageGunPos; range = 2.5; }
-      if (m.kind === 'door' && NS.modes.state().hasKey) { action = NS.modes.kickDoor; pos = { x:NS.marketData.poi.frontdoor[0], z:NS.marketData.poi.frontdoor[2] }; range = 3.1; }
-      if (m.kind === 'scooter' && W.scooter) { action = NS.modes.mountScooter; pos = W.scooter.home; range = 3.2; }
-      if (m.kind === 'bowl' && NS.market) {
-        var food = NS.market.foodPos();
-        action = function () { NS.market.flipBowl({ x:peer.tx,z:peer.tz }); }; pos = { x: food[0], z: food[1] }; range = 2.3;
-      }
-      if (action && pos && Math.hypot(pos.x - peer.tx, pos.z - peer.tz) <= range) action();
+      if(m.kind==='bowl' && NS.market)NS.market.flipBowl({x:peer.tx,z:peer.tz});
     }
   }
 
   function applyWorld(m) {
-    host.applyNetClock(m.minute, m.clock);
+    if(!m.clock||!host.applyNetClock(m.minute,m.clock))return;
     if (m.players) {
       Object.keys(st.peers).forEach(function (id) { if (!m.players[id]) removePeer(id); });
       Object.keys(m.players).forEach(function (id) {
@@ -376,6 +375,8 @@
           var wasDowned = st.downed;
           st.downed = !!d.downed; st.downedLeft = d.rescueLeft;
           setLocalHp(d.hp);
+          crew.receive(d.notice);
+          if (Number.isFinite(d.armor)) NS.modes.state().buffs.armor=d.armor;
           if (st.downed && !wasDowned) callForHelp();
           if (!st.downed && wasDowned) celebrateRevive();
           return;
@@ -394,11 +395,13 @@
         if (!a) return;
         a.active = npc.active; a.visible = npc.visible;
         a.x = npc.x; a.z = npc.z; a.yaw = npc.yaw;
+        NS.npc.syncActor(a,npc);
         a.pose = npc.pose || 'idle'; a.slime = npc.slime || 0;
         if (NS.npc.flinch) NS.npc.flinch(a.id, npc.hitN);
       });
     }
     if (NS.market) NS.market.applyDomain(m.domain);
+    if(m.store)crew.applyStore(m.store);
     if (m.modes) NS.modes.applySnapshot(m.modes);
     if (m.failed && !st.failed) {
       st.failed = true;
@@ -409,20 +412,30 @@
 
   function canAttack(peer, weapon) {
     var def = NS.weapons.defs[weapon];
-    return def && NS.modes.state().hasGun && !NS.modes.state().finished && !st.failed &&
-      !peer.downed && !peer.hidden && performance.now() >= peer.fireAt;
+    return def && NS.modes.state().hasGun && NS.weapons.state().owned.includes(weapon) &&
+      crew.available(peer) && !peer.channel && (host.now()+0.055 >= peer.fireAt);
   }
 
   function receiveFire(m, peer) {
     if (!Object.hasOwn(NS.weapons.defs, m.weapon) || m.weapon === 'mop_melee' || !Array.isArray(m.rays)) return;
     var def = NS.weapons.defs[m.weapon];
-    var rays = m.rays.slice(0, Math.max(14, def.pellets)).filter(function (ray) {
+    var boosted = (peer.boostUntil||0)>host.now();
+    var limit=(!st.isHost || boosted)?Math.max(14,def.pellets):def.pellets;
+    var rays = m.rays.slice(0, limit).filter(function (ray) {
       return Array.isArray(ray) && ray.length === 6 && ray.every(Number.isFinite) &&
-        Math.hypot(ray[3], ray[4], ray[5]) <= 1.01 &&
-        ray[1] > 0 && ray[1] < 3 && Math.hypot(ray[0] - peer.tx, ray[2] - peer.tz) < 2.4;
+        Math.abs(Math.hypot(ray[3], ray[4], ray[5])-1) < 0.01 &&
+        ray[1] > 0 && ray[1] < 3 && Math.hypot(ray[0] - peer.tx, ray[2] - peer.tz) < 1.25;
     });
     if (!rays.length || (st.isHost && !canAttack(peer, m.weapon))) return;
-    peer.fireAt = performance.now() + def.fireCd * 480;
+    if(st.isHost){
+      var gear=NS.weapons.state(),spent=peer.spent||(peer.spent={});
+      if(!gear.infiniteAmmo){
+        if((spent[m.weapon]||0)>=def.magMax+gear.magBonus+def.reserveMax)return;
+        spent[m.weapon]=(spent[m.weapon]||0)+1;
+      }
+      peer.fireAt=Math.max(peer.fireAt,host.now())+def.fireCd*(boosted?0.55:1);
+      if(host.noise)host.noise(peer.tx,peer.tz,15,7,'gunshot');
+    }
     peer.shootUntil = performance.now() + 260;
     NS.weapons.playRemoteFire(m.weapon, peer.tx, peer.tz, rays, st.isHost ? peer.id : null);
   }
@@ -441,7 +454,7 @@
     if (st.downed || !st.isHost) return false;
     st.downed = true;
     st.downedLeft = 20;
-    st.rescueUntil = performance.now() + 20000;
+    st.rescueUntil = host.now() + 20;
     st.downedBy = by || 'clown';
     setLocalHp(0);
     callForHelp();
@@ -449,15 +462,16 @@
     return true;
   }
 
-  function damagePeer(id, amount, kx, kz, splash) {
-    var p = st.peers[id], now = performance.now();
+  function damagePeer(id, amount, kx, kz, splash, by) {
+    var p = st.peers[id], now = host.now();
     if (!st.isHost || !st.matchId || !p || p.downed || p.invulnUntil > now) return false;
-    p.hp = Math.max(0, p.hp - (amount || 100));
-    p.invulnUntil = now + 900;
+    var applied=NS.modes.impact(p,amount);
+    if(applied<0)crew.reply(id,'围裙挡住了一次撞击');
+    if(applied<=0)return false;
     if (!p.hp) {
-      p.downed = true; p.rescueLeft = 20; p.rescueUntil = now + 20000;
+      p.downed = true; p.rescueLeft = 20; p.rescueUntil = now + 20; p.holding=null;
     }
-    sendPacket({ t: 'hurt', targetId: id, to: id, amount: amount || 20, kx: kx || 0, kz: kz || 0, splash: !!splash });
+    sendPacket({ t: 'hurt', targetId: id, to: id, by:by, amount:applied, kx: kx || 0, kz: kz || 0, splash: !!splash });
     publishState();
     return true;
   }
@@ -469,9 +483,9 @@
 
   function rescue(rescuer, targetId) {
     var target = targetId === st.id ? st : st.peers[targetId];
-    if (!target || !target.downed || rescuer.downed || performance.now() >= target.rescueUntil) return false;
+    if (!target || !target.downed || rescuer.downed || host.now() >= target.rescueUntil) return false;
     var tx = target === st ? host.P.x : target.tx, tz = target === st ? host.P.z : target.tz;
-    if (Math.hypot(tx - rescuer.tx, tz - rescuer.tz) > 2.8) return false;
+    if (Math.hypot(tx - rescuer.tx, tz - rescuer.tz)>2.8||!host.clearWalk(rescuer.tx,rescuer.tz,tx,tz,0.02,false,0.3))return false;
     target.downed = false; target.rescueUntil = 0;
     if (target === st) {
       st.downedLeft = 0;
@@ -479,7 +493,7 @@
       NS.modes.state().invulnUntil = host.now() + 2;
       celebrateRevive();
     } else {
-      target.hp = 35; target.rescueLeft = 0; target.invulnUntil = performance.now() + 2000;
+      target.hp = 35; target.rescueLeft = 0; target.invulnUntil = host.now() + 2;
     }
     if (rescuer.id === st.id) NS.modes.onRescueDone();
     else sendPacket({ t: 'rescued', to: rescuer.id, targetId: rescuer.id });
@@ -487,10 +501,25 @@
     return true;
   }
 
+  function releasePatient(target,boarding) {
+    if(!target.downed)return;
+    var local=target===st, value=boarding?35:20;
+    var cost=boarding?0:Math.min(NS.market.wallet(),2);
+    if(cost)NS.market.spend(cost,'代班救援');
+    target.downed=false;target.rescueUntil=0;
+    var tip=boarding?'同伴把你拉上了车':'值班员把你扶起来了 · 扣除 '+cost+' 包班费';
+    if(local){
+      setLocalHp(value);st.downedLeft=0;
+      NS.modes.state().invulnUntil=host.now()+3;host.toast(tip);
+    }else{
+      target.hp=value;target.rescueLeft=0;target.invulnUntil=host.now()+3;
+      crew.reply(target.id,tip);
+    }
+  }
   function rescueNearest() {
     var p = nearestDownedPeer();
     if (!p) return false;
-    if (!st.isHost) sendPacket({ t: 'rescue', targetId: p.id });
+    if (!st.isHost) {sendClientState(); sendPacket({ t: 'rescue', targetId: p.id });}
     else rescue({ id: st.id, tx: host.P.x, tz: host.P.z, downed: st.downed }, p.id);
     return true;
   }
@@ -551,14 +580,21 @@
   function update(dt) {
     if (!host) return;
     if (st.matchId && st.isHost && !st.failed && !NS.modes.state().finished) {
-      var now = performance.now();
-      if (st.downed) st.downedLeft = Math.max(0, (st.rescueUntil - now) / 1000);
+      crew.validate();
+      var now = host.now();
+      if (st.downed) st.downedLeft = Math.max(0, st.rescueUntil - now);
       var peers = Object.values(st.peers);
       peers.forEach(function (p) {
-        if (p.downed) p.rescueLeft = Math.max(0, (p.rescueUntil - now) / 1000);
+        if (p.downed) p.rescueLeft = Math.max(0, p.rescueUntil - now);
+        else if(p.hidden && p.hp>0 && p.hp<60)p.hp=Math.min(60,p.hp+dt*4);
       });
       var everybodyDown = st.downed && peers.every(function (p) { return p.downed; });
       var expired = st.downedLeft <= 0 || peers.some(function (p) { return p.rescueLeft <= 0; });
+      if (!everybodyDown && expired) {
+        // 20 秒内可以原地拉起。错过窗口则由留守同事收走班费，低血量归队。
+        if(st.downed && !st.downedLeft)releasePatient(st,false);
+        peers.forEach(function(p){if(p.downed && !p.rescueLeft) releasePatient(p,false);});
+      }
       if (everybodyDown && expired) {
         st.failed = st.downedBy || 'clown';
         publishState();
@@ -625,10 +661,10 @@
   }
 
   function sendClientState() {
-    sendPacket({
+    sendPacket(Object.assign(crew.pose(),{
       t: 'cstate', x: host.P.x, z: host.P.z, yaw: host.P.yaw,
       crouch: !!host.G.crouch, hidden: host.playerHidden(), weapon: NS.weapons.state().cur
-    });
+    }));
   }
 
   function publishState() {
@@ -643,22 +679,25 @@
       players[p.id] = {
         name: p.name, skin: p.skin, role: p.role,
         x: p.tx, z: p.tz, yaw: p.tyaw, crouch: p.crouch, downed: p.downed,
-        rescueLeft: p.rescueLeft, hp: p.hp, hasGun: mState.hasGun, weapon: p.weapon, ride: mState.scooterOn
+        rescueLeft: p.rescueLeft, hp: p.hp, armor:p.armor||0, notice:p.notice, hasGun: mState.hasGun, weapon: p.weapon, ride: mState.scooterOn
       };
     });
     var npcs = NS.npc.list().map(function (a) {
-      return { id: a.id, x: a.x, z: a.z, yaw: a.yaw, pose: a.pose, active: a.active, visible: a.visible, slime: a.slime || 0, hitN: a.hitN || 0 };
+      return { id: a.id, x: a.x, z: a.z, yaw: a.yaw, pose:a.pose, status:NS.npc.status(a), stage:a.st.stage, found:!!a.st.found, speed:a.speed,
+        talking:!!a.conv,payment:!!a.payInt,anger:a.anger,cd:a.cd, alert:!!a.alert, act:a.actId, active: a.active, visible: a.visible, slime: a.slime || 0, hitN: a.hitN || 0 };
     });
     sendPacket({
       t: 'state', mode: st.matchMode, ffMilk: st.ffMilk, minute: host.G.min, clock: NS.time.netSnapshot(),
-      players: players, npcs: npcs, modes: NS.modes.snapshot(), domain: NS.market.domainSnapshot(), failed: st.failed
+      store:crew.store(), players: players, npcs: npcs, modes: NS.modes.snapshot(), domain: NS.market.domainSnapshot(), failed: st.failed
     });
   }
 
   function resetMatch() {
     st.downed = false; st.downedLeft = 0; st.downedBy = ''; st.rescueUntil = 0;
     st.failed = false; st.syncAccum = 0;
+    if(crew)crew.reset();
     Object.values(st.peers).forEach(function (p) {
+      p.boostUntil=0;p.spent={};p.channel=0;p.notice=null;p.holding=null;p.order=0;p.armor=NS.modes.state().buffs.armor||0;
       p.hp = 100; p.downed = false; p.hidden = false; p.invulnUntil = 0;
       p.rescueLeft = p.rescueUntil = p.fireAt = 0;
     });
@@ -711,7 +750,16 @@
   }
 
   NS.net = {
-    init: function (h) { host = h; bindLobbyUI(); },
+    init: function (h) {
+      host=h;
+      crew=NS.attachCrew(st,h,{pose:sendClientState,send:sendPacket,publish:publishState});
+      bindLobbyUI();
+    },
+    requestNight:function(id,seq,answer,channel){crew.finish(id,seq,answer,channel);},
+    beginNightHold:function(id,seq,ch){crew.begin(id,seq,ch);},
+    nightReply:function(id,text,kind,data){crew.reply(id,text,kind,data);},
+    useFixture:function(id,hold){return crew.shared(id,hold);},
+    localId:function(){return isGuestMatch()?st.id:'mj';},
     update: update,
     createRoom: createRoom,
     joinRoom: joinRoom,
@@ -730,6 +778,7 @@
       if (st.matchId) sendPacket({ t: 'melee', dx: dx, dz: dz });
     },
     sendEvent: function (ev, data) {
+      if (isGuestMatch() && ev==='weapon:fire')sendClientState();
       if (st.matchId && ev === 'weapon:fire' && data) sendPacket({ t: 'fire', weapon: data.weapon, rays: data.rays });
     },
     sendMeme: function (lineId, text) {
@@ -737,7 +786,7 @@
     },
     sendInteract: function (kind) {
       if (st.active && st.connected && !st.isHost) {
-        if (st.matchId && (kind === 'report' || kind === 'challenge')) sendClientState();
+        if(st.matchId)sendClientState();
         sendPacket({ t: 'interact', kind: kind });
       }
     },
@@ -745,6 +794,14 @@
     triggerLocalDowned: triggerLocalDowned,
     creditHit: function (id, hit, sausage) {
       sendPacket({ t: 'hit_credit', to: id, targetId: id, hitType: hit.type, label: hit.label, sausage: sausage });
+    },
+    boardTogether:function(){
+      if(!st.isHost||!st.matchId)return;
+      releasePatient(st,true);
+      Object.values(st.peers).forEach(function(p){releasePatient(p,true);});
+    },
+    protectCrew:function(n){
+      if(st.isHost)Object.values(st.peers).forEach(function(p){p.armor=(p.armor||0)+n;});
     },
     damagePeer: damagePeer,
     healPeer:function(id,amount){
@@ -765,7 +822,7 @@
       }];
       Object.keys(st.peers).forEach(function (id) {
         var p = st.peers[id];
-        arr.push({ id: id, x: p.tx, z: p.tz, hidden: p.hidden, crouch: p.crouch, flashOn: true, downed: p.downed });
+        arr.push({ id: id, x: p.tx, z: p.tz, hidden: p.hidden, crouch: p.crouch, flashOn: !!p.flashOn, downed: p.downed });
       });
       return arr;
     },

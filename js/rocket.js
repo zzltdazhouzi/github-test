@@ -493,7 +493,7 @@
   function giveSnack() {
     if (S.mode === 'flee' || S.mode === 'shout') { host.sub('它现在顾不上你。'); return; }
     if (S.snacks <= 0) { host.sub('手里没有棍母辣条。'); return; }
-    S.snacks--; R.hudDirty = true;
+    if (!NS.market.spend(1,'给火箭的辣条')) return;
     var before = tier().id;
     addRel(CFG.rel.perSnack);
     setMode('talk');
@@ -515,7 +515,8 @@
   function takeSnack(s) {
     if (S.taken[s.id]) return;
     if (S.snacks >= CFG.snack.maxCarry) { host.sub('棍母辣条已经拿满了（' + CFG.snack.maxCarry + ' 包）。'); return; }
-    S.taken[s.id] = true; S.snacks++; R.hudDirty = true;
+    if (!NS.market.earn(1,'拾取辣条','snack:'+s.id)) return;
+    S.taken[s.id] = true;
     syncSnacks();
     host.A.click();
     host.sub('捡到一包棍母辣条（' + S.snacks + ' / ' + CFG.snack.maxCarry + '）', false, 2600);
@@ -525,19 +526,19 @@
     if (!n || S.rewarded[id]) return;
     S.rewarded[id] = true;
     if (S.snacks >= CFG.snack.maxCarry) { host.phone('火箭浣熊', '那包辣条我给你留着，下回记得来拿。'); return; }
-    S.snacks = Math.min(CFG.snack.maxCarry, S.snacks + n); R.hudDirty = true;
+    NS.market.earn(n,'火箭奖励','rocket:'+id);
     host.phone('火箭浣熊', '活儿干得不错。这包棍母辣条算我的，收银台底下拿的。');
   }
   function giveSnacks(n, why) {
-    S.snacks = Math.min(CFG.snack.maxCarry, (S.snacks || 0) + (n || 1));
-    R.hudDirty = true;
+    NS.market.earn(n || 1, why || '火箭赠送');
     paintHud();
     return S.snacks;
   }
   function rocketService(tierIdx) {
     var cost = tierIdx === 3 ? 3 : (tierIdx === 2 ? 2 : 1);
     if ((S.snacks || 0) < cost) { host.sub('棍母辣条不够（需要 ' + cost + ' 包）！', false, 2000); return false; }
-    S.snacks -= cost; R.hudDirty = true; paintHud();
+    if (!NS.market.spend(cost,'火箭支援')) return false;
+    paintHud();
     if (tierIdx === 1) {
       if (NS.npc && NS.npc.stunNearby) NS.npc.stunNearby(host.P.x, host.P.z, 18, 5);
       if (NS.modes && NS.modes.stunEnemies) NS.modes.stunEnemies(4.0);
@@ -562,11 +563,15 @@
       return '<b>G</b> 请它喊名字（' + why + '）';
     }
     function labelX() { return '<b>X</b> 劝它安静点'; }
-    INT.e = host.addInt({ key: 'E', pos: pos, near: near, enabled: function () { return true; }, label: labelE, act: talk });
-    INT.f = host.addInt({ key: 'F', pos: pos, near: near, enabled: function () { return S.snacks > 0; }, label: labelF, act: giveSnack });
-    INT.g = host.addInt({ key: 'G', pos: pos, near: near, enabled: function () { return true; }, label: labelG, act: function () { requestRescue('player'); } });
-    INT.x = host.addInt({ key: 'X', pos: pos, near: near, enabled: function () { return true; }, label: labelX, act: askQuiet });
-    INT.svc = host.addInt({
+    INT.e = host.addInt({ shared:'rocket-e', range:2.5,rangeMul:1,key: 'E', pos: pos, near: near, enabled: function () { return true; }, label: labelE, act: talk });
+    INT.f = host.addInt({ shared:'rocket-f', range:2.5,rangeMul:1,key: 'F', pos: pos, near: near, enabled: function () { return S.snacks > 0; }, label: labelF, act: giveSnack });
+    INT.g = host.addInt({ shared:'rocket-g', range:2.5,rangeMul:1,key: 'G', pos: pos, near: near, enabled: function () { return true; }, label: labelG, act: function () { requestRescue('player'); } });
+    INT.x = host.addInt({ shared:'rocket-x', range:2.5,rangeMul:1,key: 'X', pos: pos, near: near, enabled: function () { return true; }, label: labelX, act: askQuiet });
+    INT.svc = host.addInt({shared:'rocket-svc', range:2.6, rangeMul:1,
+      remote:function(actor){
+        var price=S.snacks>=3?3:2;
+        if(NS.market.spend(price,'浣熊支援'))NS.net.nightReply(actor.id,'浣熊送来了补给',price===3?'boost':'supply');
+      },
       key: 'E', pos: pos, prio: 4,
       near: function () { return distP() < 2.6 && !host.playerHidden() && !!(NS.weapons && NS.weapons.state && NS.weapons.state().unlocked); },
       enabled: function () { return !!(NS.weapons && NS.weapons.state && NS.weapons.state().unlocked) && (S.snacks || 0) >= 2; },
@@ -576,7 +581,7 @@
     INT.pos = pos;
     MAP.snacks.forEach(function (s) {
       var v = new THREE.Vector3(s.x, s.y + 0.05, s.z);
-      INT['s_' + s.id] = host.addInt({
+      INT['s_' + s.id] = host.addInt({shared:'snack-'+s.id,
         key: 'E', pos: v, range: 2.3, angle: 1.05,
         enabled: function () { return !S.taken[s.id]; },
         label: function () { return '<b>E</b> 捡起棍母辣条'; },
@@ -787,6 +792,17 @@
     init: init, update: update, snapshot: snapshot, restore: restore, onOver: onOver, onPause: onPause,
     onTaskDone: onTaskDone, monsterLine: monsterLine, afterRescue: afterRescue,
     /* 调试 / 自动化验证用 */
+    enabledTonight:enabledTonight,
+    network:function(){
+      return {x:S.x,z:S.z,yaw:S.yaw,mode:S.mode,snacks:S.snacks,rel:S.rel,met:S.met,taken:S.taken,intel:S.intel,
+        quietUntil:S.quietUntil,cdUntil:S.cdUntil,protectUntil:S.protectUntil};
+    },
+    applyNetwork:function(d){
+      if(!d)return;
+      var dirty=S.snacks!==d.snacks||S.rel!==d.rel||S.met!==d.met;
+      Object.assign(S,d);syncSnacks();
+      if(dirty)paintHud();
+    },
     state: function () { return S; },
     runtime: function () { return R; },
     model: function () { return model; },

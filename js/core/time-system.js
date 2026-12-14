@@ -84,7 +84,7 @@
     runTimers: runTimers, formatClock: formatClock, save: save, restore: restore,
     netSnapshot: function () {
       state.serverSeq = ++sendSeq;
-      return { day: state.day, shiftMin: state.shiftMin, shiftPaused: state.shiftPaused,
+      return { day: state.day, shiftMin: state.shiftMin, realSec: state.realSec, shiftPaused: state.shiftPaused,
         taskFreeze: state.taskFreeze, serverSeq: sendSeq };
     },
     applyNetSnapshot: function (snap) {
@@ -92,6 +92,7 @@
           !Number.isInteger(snap.day) || snap.day < 1 || snap.day > 7 ||
           !Number.isFinite(snap.shiftMin) || snap.shiftMin < 0 || snap.shiftMin > 360) return false;
       recvSeq = state.serverSeq = snap.serverSeq;
+      if (Number.isFinite(snap.realSec) && snap.realSec>=0 && (snap.day!==state.day || Math.abs(state.realSec-snap.realSec)>0.12)) state.realSec=snap.realSec;
       state.day = snap.day;
       state.shiftMin = snap.shiftMin;
       state.shiftPaused = !!snap.shiftPaused;

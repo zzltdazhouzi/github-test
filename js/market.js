@@ -57,6 +57,7 @@
   function touchHud() { var R = NS.Rocket && NS.Rocket.runtime ? NS.Rocket.runtime() : null; if (R) R.hudDirty = true; }
   function wallet() { var s = rocketState(); return s ? (s.snacks || 0) : 0; }
   function spend(n, why) {
+    if (!Number.isSafeInteger(n) || n <= 0 || (NS.net && NS.net.isGuestMatch())) return false;
     var s = rocketState();
     if (!s || (s.snacks || 0) < n) return false;
     s.snacks -= n; touchHud();
@@ -65,7 +66,7 @@
   }
   function earn(n, why, txId) {
     var s = rocketState();
-    if (!s || !Number.isFinite(n) || n <= 0 || (txId && paid.has(txId))) return 0;
+    if (!s || (NS.net && NS.net.isGuestMatch()) || !Number.isSafeInteger(n) || n <= 0 || (txId && paid.has(txId))) return 0;
     if (txId) paid.add(txId);
     var before = s.snacks || 0;
     var capacity = NS.rocketData.CFG.snack.maxCarry;
@@ -383,7 +384,7 @@
       function on() { return s.state === 'active'; }
       if (j.kind === 'carry') {
         var from = posOf(j.from), to = posOf(j.to);
-        if (from) host.addInt({
+        if (from) host.addInt({ shared:'job-from-'+id,
           key: 'E', pos: v3(from), range: 2.2, angle: 0.8,
           enabled: function () { return on() && !st.carry; },
           label: function () { return '<b>E</b> 搬起货箱（' + j.name + '）'; },
@@ -393,7 +394,7 @@
             host.sub('搬起货箱，送去' + zoneName(j.zone) + '。', false, 3000);
           }
         });
-        if (to) host.addInt({
+        if (to) host.addInt({ shared:'job-to-'+id,
           key: 'E', pos: v3(to), range: 2.2, angle: 0.8,
           enabled: function () { return on() && st.carry === id; },
           label: function () { return '<b>E</b> 放下货箱（' + j.name + '）'; },
@@ -402,7 +403,7 @@
       } else if (j.kind === 'clean' || j.kind === 'fix' || j.kind === 'serve') {
         var p = posOf(j.to); if (!p) return;
         host.addInt({
-          key: 'E', pos: v3(p), range: j.kind === 'clean' ? 2.8 : 2.2, angle: 0.85, prio: 3,
+          shared:'task-'+id, key: 'E', pos: v3(p), range: j.kind === 'clean' ? 2.8 : 2.2, angle: 0.85, prio: 3,
           enabled: function () { return on() && (j.kind !== 'fix' || fac[j.fac]); },
           label: function () { return '<b>E</b> 长按 ' + (j.kind === 'clean' ? '清理' : j.kind === 'fix' ? '维修' : '清点零钱') + '（' + j.name + '）'; },
           hold: function () { return j.kind === 'clean' ? 4 : j.kind === 'serve' ? 6 : (j.needs === 'ironman' && !ironmanNear() ? 14 : 7); },
@@ -480,6 +481,7 @@
     var mode = NS.modes && NS.modes.state();
     var tutorialDone = G.flags.tutorialDone !== false;
     var protect = !!(NS.onboarding && NS.onboarding.jobProtected && NS.onboarding.jobProtected());
+    if (NS.net && NS.net.isGuestMatch()) return;
     var regularWork = !mode || !mode.active || (mode.mode === 'story' && mode.act === 1);
     var p = PLAN[st.pi];
     if (taskDt > 0 && regularWork && !st.domain && tutorialDone && clock.day === 1 && p &&
@@ -526,7 +528,34 @@
     regInts();
   }
 
+  function network() {
+    var d=snapshot();
+    if(NS.modes.state().night)delete d.jobs;
+    return {items:d.items,spills:d.spills,fac:d.fac,carry:d.carry,jobs:d.jobs,loss:d.loss,done:d.done,total:d.assigned};
+  }
+  function applyNetwork(d) {
+    if(!d)return;
+    var dirty=false;
+    st.loss=d.loss;st.done=d.done;st.assigned=d.total;
+    Object.keys(items).forEach(function(k){if(items[k].state!==d.items[k])setItem(k,d.items[k]);});
+    Object.keys(d.spills).forEach(function(k){if(!!spills[k]!==d.spills[k])NS.market.showSpill(k,d.spills[k]);});
+    Object.keys(d.fac).forEach(function(k){if(!!fac[k]!==d.fac[k]){fac[k]=d.fac[k];dirty=true;}});
+    if(dirty)applyFac();
+    if(!d.jobs)return;
+    st.carry=d.carry;
+    if(carryMesh)carryMesh.visible=!!d.carry;
+    Object.keys(d.jobs).forEach(function(k){
+      var r=d.jobs[k],j=jobs[k];
+      if(!j)return;
+      if(j.state!==r.s){
+        if(r.s==='active')host.addTask('mkt_'+k,JOBS[k].name);
+        else host.removeTask('mkt_'+k);
+      }
+      j.state=r.s;j.t=r.t;j.grace=r.g;j.limit=r.l||JOBS[k].sec;
+    });
+  }
   NS.market = {
+    network:network,applyNetwork:applyNetwork,
     init: init, update: update, snapshot: snapshot, restore: restore,
     wallet: wallet, spend: spend, earn: earn, noise: noise,
     payNight: function (id, amount) {

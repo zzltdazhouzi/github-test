@@ -642,7 +642,7 @@ func (ls *localServer) route(c *wsClient, data []byte) {
 	var kind string
 	_ = json.Unmarshal(m["t"], &kind)
 	switch kind {
-	case "start_match", "state", "hurt", "rescued", "hit_credit":
+	case "start_match", "state", "hurt", "rescued", "hit_credit", "milkface":
 		if c.role != "host" {
 			return
 		}
@@ -650,7 +650,7 @@ func (ls *localServer) route(c *wsClient, data []byte) {
 		if c.role != "client" {
 			return
 		}
-	case "fire", "meme", "milkface":
+	case "fire", "meme":
 	default:
 		return
 	}

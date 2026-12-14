@@ -49,6 +49,7 @@
       ['lecturer','poodle','guard'].forEach(function(id){ if(NS.npc.get(id)) NS.npc.despawn(id); });
       if(b.support==='guard'){
         st.buffs.armor+=b.supportStrong?2:1;
+        if(NS.net&&NS.net.protectCrew)NS.net.protectCrew(b.supportStrong?2:1);
         host.toast(b.supportStrong?'王警卫留了两件围裙':'王警卫送来备用围裙');
       }
       if(b.support==='duck') host.toast('卸货工松开了大碗面底座');

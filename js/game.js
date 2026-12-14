@@ -264,6 +264,7 @@ window.NS.models.ready.then(function startGame() {
     var m = { from: from, text: text, time: clockStr(), sys: !!o.sys, unknown: !!o.unknown };
     msgs.push(m);
     if (G.phoneOpen) appendMsg(m);
+    if(o.quiet)return;
     var el = document.createElement('div');
     el.className = 'toast' + (m.unknown ? ' unknown' : '');
     if (from) {
@@ -497,7 +498,26 @@ window.NS.models.ready.then(function startGame() {
   }
 
   /* ================= 交互点 ================= */
-  function addInt(o) { INT.push(o); return o; }
+  function addInt(o) {
+    if (o.shared) {
+      // 只转发明确注册为团队操作的对象。相机、阅读、躲藏和移动仍在本地。
+      ['act','done'].forEach(function(method){
+        var fn=o[method];if(!fn)return;
+        o[method]=function(actor){
+          if(NS.net.isGuestMatch())return NS.net.useFixture(o.shared,false);
+          return fn(actor);
+        };
+      });
+      if (o.hold) {
+        var tick=o.tick;
+        o.tick=function(p){
+          if (NS.net.isGuestMatch() && keys.KeyE)NS.net.useFixture(o.shared,true);
+          if (tick)tick(p);
+        };
+      }
+    }
+    INT.push(o); return o;
+  }
   function delInt(o) { var i = INT.indexOf(o); if (i >= 0) INT.splice(i, 1); }
   var _v = new THREE.Vector3(), _f = new THREE.Vector3(), _eye = new THREE.Vector3();
   /* 用逻辑视角（而不是上一帧的相机矩阵）算交互目标，按键响应不依赖帧率 */
@@ -655,7 +675,7 @@ window.NS.models.ready.then(function startGame() {
     });
   }
   addInt({
-    pos: W.poi.radio, range: 2.3, angle: 0.6,
+    shared:'radio', pos: W.poi.radio, range: 2.3, angle: 0.6,
     enabled: function () { return true; },
     label: function () { return A.radioPlaying() ? '<b>E</b> 关掉收音机' : '<b>E</b> 打开收音机'; },
     act: function () {
@@ -677,7 +697,7 @@ window.NS.models.ready.then(function startGame() {
     act: function () { toggleRules(true); }
   });
   addInt({
-    pos: W.poi.backdoor, range: 2.4, angle: 0.7,
+    shared:'backdoor', pos: W.poi.backdoor, range: 2.4, angle: 0.7,
     enabled: function () { return true; },
     label: function () { return W.backDoor.open ? '<b>E</b> 关门' : '<b>E</b> 开门'; },
     act: function () {
@@ -688,7 +708,7 @@ window.NS.models.ready.then(function startGame() {
   });
   W.rearDoor.led.color.setHex(0xff3b30);       // 后门默认敞开
   addInt({
-    pos: W.poi.reardoor, range: 2.9, angle: 0.7,
+    shared:'reardoor', pos: W.poi.reardoor, range: 2.9, angle: 0.7,
     enabled: function () { return true; },
     label: function () { return G.rearState === 'open' ? '<b>E</b> 关上后门' : '<b>E</b> 推开后门'; },
     act: function () {
@@ -716,7 +736,7 @@ window.NS.models.ready.then(function startGame() {
     act: function () { readReceipt(); }
   });
   addInt({
-    pos: W.poi.frontdoor, range: 2.8, angle: 0.75, prio: 3,
+    shared:'frontdoor',pos: W.poi.frontdoor, range: 2.8, angle: 0.75, prio: 3,
     enabled: function () { return true; },
     label: function () {
       var ms = NS.modes && NS.modes.state ? NS.modes.state() : null;
@@ -728,7 +748,6 @@ window.NS.models.ready.then(function startGame() {
       var ms = NS.modes && NS.modes.state ? NS.modes.state() : null;
       if (ms && ms.hasKey && !ms.doorKicked) {
         NS.modes.kickDoor();
-        if (NS.net) NS.net.sendInteract('door');
         return;
       }
       if (G.hunt) { A.thud(); sub(S.hint.blocked); return; }
@@ -739,19 +758,18 @@ window.NS.models.ready.then(function startGame() {
   // 67超市大改版：后仓围笼撬锁、M870 夺枪、牛奶冷柜补弹、门外小电驴跑路与倒地救援
   if (W.cageDoor) {
     addInt({
-      pos: W.cageDoor.pos, range: 2.6, angle: 0.75, prio: 4,
+      shared:'cage', pos: W.cageDoor.pos, range: 2.6, angle: 0.75, prio: 4,
       enabled: function () { return NS.modes && NS.modes.canOpenCage(); },
       label: function () { return '<b>E</b> 长按撬开后仓围笼铁锁'; },
       hold: function () { return 1.6; },
       done: function () {
         if (NS.modes) NS.modes.tryOpenCage();
-        if (NS.net) NS.net.sendInteract('cage');
       }
     });
   }
   if (W.cageGunPos) {
     addInt({
-      pos: W.cageGunPos, range: 2.3, angle: 0.8, prio: 5,
+      shared:'pickup',pos: W.cageGunPos, range: 2.3, angle: 0.8, prio: 5,
       enabled: function () {
         var ms = NS.modes && NS.modes.state ? NS.modes.state() : null;
         return W.cageDoor && W.cageDoor.open && (!ms || !ms.hasGun);
@@ -759,13 +777,14 @@ window.NS.models.ready.then(function startGame() {
       label: function () { return '<b>E</b> 抄起 M870 过期牛奶霰弹枪！'; },
       act: function () {
         if (NS.modes) NS.modes.pickupGun();
-        if (NS.net) NS.net.sendInteract('gun');
       }
     });
   }
   (W.milkSupplySpots || []).forEach(function (sp, idx) {
     addInt({
-      pos: sp, range: 2.6, angle: 0.85, prio: 2,
+      shared:'supply-'+idx, pos: sp, range: 2.6, angle: 0.85, prio: 2,
+      remoteEnabled:function(p){return NS.modes.state().hasGun&&p.weapon!=='mop_melee';},
+      remote:function(p){NS.net.nightReply(p.id,'牛奶补给已领取','supply');},
       enabled: function () {
         var ws = NS.weapons && NS.weapons.state ? NS.weapons.state() : null;
         return ws && ws.unlocked && ws.cur !== 'mop_melee';
@@ -778,7 +797,7 @@ window.NS.models.ready.then(function startGame() {
   });
   if (W.scooter) {
     addInt({
-      pos: new THREE.Vector3(W.scooter.home.x, 0.8, W.scooter.home.z), range: 3.0, angle: 0.85, prio: 5,
+      shared:'scooter',pos: new THREE.Vector3(W.scooter.home.x, 0.8, W.scooter.home.z), range: 3.0, angle: 0.85, prio: 5,
       enabled: function () {
         var ms = NS.modes && NS.modes.state ? NS.modes.state() : null;
         return ms && ms.active && !ms.scooterOn;
@@ -789,7 +808,6 @@ window.NS.models.ready.then(function startGame() {
       },
       act: function () {
         if (NS.modes) NS.modes.mountScooter();
-        if (NS.net) NS.net.sendInteract('scooter');
       }
     });
   }
@@ -807,7 +825,7 @@ window.NS.models.ready.then(function startGame() {
   /* ================= 环境互动 ================= */
   // 店灯开关
   addInt({
-    pos: W.poi.lightSwitch, range: 2.4, angle: 0.6,
+    shared:'lightSwitch', pos: W.poi.lightSwitch, range: 2.4, angle: 0.6,
     enabled: function () { return true; },
     label: function () { return G.lightsOff ? '<b>E</b> 打开店灯' : '<b>E</b> 关掉店灯'; },
     act: function () {
@@ -817,10 +835,10 @@ window.NS.models.ready.then(function startGame() {
     }
   });
   // 冷柜门
-  W.fridgeDoors.forEach(function (d) {
+  W.fridgeDoors.forEach(function (d,index) {
     if (!d.active) return;
     addInt({
-      pos: new THREE.Vector3(d.x, 1.2, -5.3), range: 2.5, angle: 0.7,
+      shared:'chiller-'+index, pos: new THREE.Vector3(d.x,1.2,d.z), range: 2.5, angle: 0.7,
       enabled: function () { return true; },
       label: function () { return d.open ? '<b>E</b> 关上冷柜门' : '<b>E</b> 拉开冷柜门'; },
       act: function () {
@@ -836,7 +854,7 @@ window.NS.models.ready.then(function startGame() {
   });
   // 微波炉（0 关着 → 1 开着 → 2 运转中 → 3 给顾客热好的便当可以取）
   addInt({
-    pos: W.poi.micro, range: 2.4, angle: 0.65,
+    shared:'micro', pos: W.poi.micro, range: 2.4, angle: 0.65,
     enabled: function () { return true; },
     label: function () {
       if (G.microState === 0) return '<b>E</b> 打开微波炉';
@@ -860,7 +878,7 @@ window.NS.models.ready.then(function startGame() {
   });
   // 关东煮
   addInt({
-    pos: W.poi.oden, range: 2.4, angle: 0.65,
+    shared:'oden', pos: W.poi.oden, range: 2.4, angle: 0.65,
     enabled: function () { return true; },
     label: function () { return pending('oden') ? '<b>E</b> 装一份关东煮' : (G.odenOn ? '<b>E</b> 盖上锅盖' : '<b>E</b> 掀开锅盖'); },
     act: function () {
@@ -875,7 +893,7 @@ window.NS.models.ready.then(function startGame() {
   });
   // 售货机
   addInt({
-    pos: W.poi.vend, range: 2.5, angle: 0.7,
+    shared:'vend', pos: W.poi.vend, range: 2.5, angle: 0.7,
     enabled: function () { return true; },
     label: function () { return G.canOut ? '<b>E</b> 拿走饮料' : '<b>E</b> 买一罐饮料'; },
     act: function () {
@@ -889,7 +907,7 @@ window.NS.models.ready.then(function startGame() {
   // 监控探头：能手动转一个角度
   W.camHeads.forEach(function (ch) {
     addInt({
-      pos: ch.g.position, range: 3.6, angle: 0.5,
+      shared:'camera-'+ch.idx, pos: ch.g.position, range: 3.6, angle: 0.5,
       enabled: function () { return true; },
       label: function () { return '<b>E</b> 转动摄像头'; },
       act: function () { W.setCam(ch.idx, (ch.i + 1) % 2); A.servo(); }
@@ -897,7 +915,7 @@ window.NS.models.ready.then(function startGame() {
   });
   // 电闸
   addInt({
-    pos: W.poi.breaker, range: 2.4, angle: 0.65,
+    shared:'breaker', pos: W.poi.breaker, range: 2.4, angle: 0.65,
     enabled: function () { return true; },
     label: function () { return G.hunt ? '<b>E</b> 试试电闸' : (G.blackout || G.lightsOff) ? '<b>E</b> 合上电闸' : '<b>E</b> 拉下电闸'; },
     act: function () {
@@ -911,9 +929,9 @@ window.NS.models.ready.then(function startGame() {
     }
   });
   // 储物柜：E 开关柜门；F 钻进去躲起来（猎杀时的保命手段）
-  W.lockers.forEach(function (lk) {
+  W.lockers.forEach(function (lk,index) {
     addInt({
-      pos: lk.pos, range: 2.3, angle: 0.6,
+      shared:'locker-'+index, pos: lk.pos, range: 2.3, angle: 0.6,
       enabled: function () { return !G.hide; },
       label: function () { return lk.open ? '<b>E</b> 关上柜门' : '<b>E</b> 打开储物柜'; },
       act: function () {
@@ -966,19 +984,19 @@ window.NS.models.ready.then(function startGame() {
   });
   // 卫生间
   addInt({
-    pos: W.poi.wcDoor, range: 2.3, angle: 0.7,
+    shared:'wcDoor', pos: W.poi.wcDoor, range: 2.3, angle: 0.7,
     enabled: function () { return true; },
     label: function () { return W.wcDoor.open ? '<b>E</b> 关上卫生间门' : '<b>E</b> 打开卫生间门'; },
     act: function () { W.wcDoor.open = !W.wcDoor.open; W.wcDoor.manual = W.wcDoor.open; A.door(); }
   });
   addInt({
-    pos: W.poi.wcLight, range: 2.2, angle: 0.6,
+    shared:'wcLight', pos: W.poi.wcLight, range: 2.2, angle: 0.6,
     enabled: function () { return true; },
     label: function () { return G.restLight ? '<b>E</b> 关灯' : '<b>E</b> 开灯'; },
     act: function () { G.restLight = !G.restLight; A.click(); if (!G.restLight) peekMsg('wc'); }
   });
   addInt({
-    pos: W.poi.faucet, range: 2.2, angle: 0.6,
+    shared:'faucet', pos: W.poi.faucet, range: 2.2, angle: 0.6,
     enabled: function () { return true; },
     label: function () { return G.waterOn ? '<b>E</b> 关水' : '<b>E</b> 开水'; },
     act: function () {
@@ -995,7 +1013,7 @@ window.NS.models.ready.then(function startGame() {
     act: function () { A.click(); sub('镜子里是你自己，昨晚没睡好。', false, 2600); }
   });
   addInt({
-    pos: W.poi.stall, range: 2.4, angle: 0.7,
+    shared:'stall', pos: W.poi.stall, range: 2.4, angle: 0.7,
     enabled: function () { return !G.hide; },
     label: function () {
       if (G.stallLocked) return '<b>E</b> 隔间门（从里面锁着）';
@@ -1015,7 +1033,7 @@ window.NS.models.ready.then(function startGame() {
     act: function () { A.flush(); }
   });
   addInt({
-    pos: W.poi.dryer, range: 2.2, angle: 0.6,
+    shared:'dryer', pos: W.poi.dryer, range: 2.2, angle: 0.6,
     enabled: function () { return true; },
     label: function () { return '<b>E</b> 烘手机'; },
     act: function () { A.dryer(3.2); lureHunter(W.poi.dryer.x, W.poi.dryer.z, 8); }
@@ -2112,6 +2130,8 @@ window.NS.models.ready.then(function startGame() {
       if (cur.tick) cur.tick(p);
       hb.style.opacity = 1; bar.style.width = (p * 100) + '%';
       if (p >= 1) { holdT = 0; holdTarget = null; cur.done(); }
+    } else if (holdTarget && (holdTarget.shared || holdTarget.nightId)) {
+      holdTarget=null;holdT=0;hb.style.opacity=0;
     } else if (holdTarget === registerInt) {
       holdTarget = null; holdT = 0; hb.style.opacity = 0;
       G.invProg = G.invLocked / INV_SECONDS;
@@ -3298,6 +3318,8 @@ window.NS.models.ready.then(function startGame() {
     hurt: function (amount, fromX, fromZ) { hurtFX(amount, fromX, fromZ); },
     addTask: addTask, doneTask: doneTask, removeTask: removeTask, setTaskText: setTaskText, pending: pending,   // 经营系统派活用
     addInt: addInt, delInt: delInt,
+    holdingE: function(){return !!keys.KeyE;},
+    sharedInteraction:function(id){return INT.find(function(o){return o.shared===id;});},
     collides: collides, inWorld: inWorld, inWarehouse: inWarehouse,
     projectileCollider: function (x, z) { return nav.colliderAt(x, z, skipDoorObstacle); },
     clearWalk: clearWalk, nearestNode: nearestNode, findPath: findPath, WP: WP, WN: WN, WIDX: WIDX,
@@ -3323,7 +3345,7 @@ window.NS.models.ready.then(function startGame() {
     playersList: function () { return NS.net && NS.net.playersListForAI ? NS.net.playersListForAI() : null; },
     damageTarget: function (targetId, by, amount, kx, kz, splash) {
       if (NS.modes && NS.modes.panelOpen()) return false;
-      if (targetId !== 'mj') return NS.net && NS.net.damagePeer(targetId, amount, kx, kz, splash);
+      if (targetId !== 'mj') return NS.net && NS.net.damagePeer(targetId, amount, kx, kz, splash, by);
       if (amount && NS.modes && NS.modes.isActive()) {
         var applied = NS.modes.damagePlayer(amount, by, splash);
         if (applied && (kx || kz)) rocketHost.applyKnockback(kx, kz);
@@ -3347,9 +3369,10 @@ window.NS.models.ready.then(function startGame() {
     },
     applyNetClock: function (minute, clock) {
       var previous = clockStr();
-      if (clock) time.applyNetSnapshot(clock);
+      if (clock) { if (!time.applyNetSnapshot(clock)) return false; }
       else if (Number.isFinite(minute)) G.min = clamp(minute, 0, 360);
       if (clockStr() !== previous) paintClock();
+      return true;
     },
     startFromNet: function (modeName, guest) {
       startFreshRun(modeName, guest);

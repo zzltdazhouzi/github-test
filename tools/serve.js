@@ -32,9 +32,9 @@ var lanServer = null;
 var lanAddress = '';
 var roomOpening = null;
 var roomGeneration = 0;
-var hostOnly = new Set(['start_match', 'state', 'hurt', 'rescued', 'hit_credit']);
+var hostOnly = new Set(['start_match', 'state', 'hurt', 'rescued', 'hit_credit', 'milkface']);
 var guestOnly = new Set(['cstate', 'interact', 'rescue', 'melee']);
-var shared = new Set(['fire', 'meme', 'milkface']);
+var shared = new Set(['fire', 'meme']);
 var seq = 0;
 
 function detectLanIPs() {

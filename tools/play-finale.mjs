@@ -106,4 +106,3 @@ export async function finale(p) {
   assert((await pose()).hp>0);
   console.log('NATURAL FINISH',await pose());
 }
-

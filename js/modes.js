@@ -87,19 +87,28 @@
 
   function $(id) { return document.getElementById(id); }
 
-  function damagePlayer(amount, by, doSplash) {
-    if (!st.active || panelOpen() || !host || (NS.net && NS.net.isDowned())) return false;
-    var nowT = host.now ? host.now() : 0;
-    if (nowT < st.invulnUntil) return false;
-    if (st.buffs.armor > 0) {
-      st.buffs.armor--;
-      st.invulnUntil = nowT + 1.0;
-      if (host.toast) host.toast('防弹围裙抵挡了一次重击！');
-      return false;
+  // 单人、房主与房主维护的同伴共用防护和扣血判定。返回值区分免伤、挡下和实际受伤。
+  function impact(target,amount) {
+    if (!st.active || panelOpen() || !host || isGuest() || target.downed || target.hp<=0) return 0;
+    var t=host.now();
+    if (t<(target.invulnUntil||0) || (target===st && host.G.noCatch)) return 0;
+    var armor=target===st?st.buffs:target;
+    if(armor.armor>0) {
+      armor.armor--;
+      target.invulnUntil=t+1;
+      return -1;
     }
-    if (host.G && host.G.noCatch) return false;
-    st.invulnUntil = nowT + 0.9;
-    st.hp = Math.max(0, st.hp - (amount || 20));
+    target.invulnUntil=t+0.9;
+    var before=target.hp;
+    target.hp=Math.max(0,target.hp-(Number.isFinite(amount)&&amount>0?amount:20));
+    return before-target.hp;
+  }
+  function damagePlayer(amount, by, doSplash) {
+    if (NS.net && NS.net.isDowned())return false;
+    var applied=impact(st,amount);
+    if(applied<0&&host.toast)host.toast('围裙挡住了一次撞击');
+    if(applied<=0)return false;
+    amount=applied;
     if (host.G) host.G.shake = Math.max(host.G.shake || 0, 0.28);
     if (doSplash && NS.slimeFX) NS.slimeFX.splashScreen(0.55, 2.0);
     /* 打击感：红色边缘 + 方向楔形 + 血条脉冲 + 闷响。攻击者位置能拿到就朝它转。 */
@@ -376,7 +385,7 @@
     if (NS.audio) {
       if (NS.audio.shotgunPump) NS.audio.shotgunPump();
       /* 拿到枪的那一刻把「被追」的压抑整个换掉：音乐换成推进感，心跳和低频压迫退场 */
-      if (NS.audio.bgm && !isGuest() && st.mode !== 'endless' && !st.boss.on) NS.audio.bgm('armed');
+      if (NS.audio.bgm && st.mode !== 'endless' && !st.boss.on) NS.audio.bgm('armed');
       if (NS.audio.setHeart) NS.audio.setHeart(0);
       if (NS.audio.setDread) NS.audio.setDread(0);
     }
@@ -475,12 +484,13 @@
   }
 
   function mountScooter() {
-    if (st.scooterOn || st.finished) return;
+    if (st.scooterOn || st.finished || host.G.caughtBy || host.G.over) return;
     if (!st.hasKey) {
       if (host && host.toast) host.toast('先取得撤离资格，再启动小电驴！');
       return;
     }
     if (!st.doorKicked) kickDoor();
+    if(NS.net&&NS.net.boardTogether&&!isGuest()) NS.net.boardTogether();
     st.scooterOn = true;
     st.scooterDist = 0;
     st.scooterSpeed = 5.5;
@@ -616,7 +626,7 @@
 
   function finishEscape() {
     if (st.finished) return;
-    if (st.hp<=0 || host.G.over || host.G.caughtBy) return;
+    if ((!isGuest() && st.hp<=0) || host.G.over || host.G.caughtBy) return;
     if (st.night) nights.complete();
     st.finished = true;
     st.scooterOn = false;
@@ -760,7 +770,7 @@
   function renderShop() {
     var box = $('shop-items');
     if (!box) return;
-    var snacks = NS.Rocket && NS.Rocket.state ? (NS.Rocket.state().snacks || 0) : 0;
+    var snacks = NS.market.wallet();
     var bal = $('shop-snacks');
     if (bal) bal.textContent = '当前棍母辣条：' + snacks + ' 包';
     var items = Story.shopItems || [];
@@ -809,6 +819,7 @@
     else if (itemId === 'shoes') st.buffs.speedMul = Math.min(1.6, st.buffs.speedMul + 0.16);
     else if (itemId === 'heal') {
       st.buffs.armor += 1;
+      NS.net.protectCrew(1);
       if (host && host.healSelf) host.healSelf();
     }
     if (host && host.toast) host.toast('黑市成交：' + item.name);
@@ -976,7 +987,7 @@
       damagePlayer(18, 'lecturer', false);
       if (NS.npcApi && NS.npcApi.slowPlayer) NS.npcApi.slowPlayer(0.55, 1.2);
     },
-    damagePlayer: damagePlayer,
+    damagePlayer: damagePlayer, impact:impact,
     healPlayer: healPlayer,
     toggleScooterCam: function () {
       st.scooterCam = st.scooterCam === 'chase' ? 'fp' : 'chase';
@@ -1042,7 +1053,7 @@
         canReport: isGuest() ? guestCanReport : reportReady(),
         hasKey: st.hasKey, doorKicked: st.doorKicked, scooterOn: st.scooterOn, scooterDist: st.scooterDist, scooterSteer: st.scooterSteer,
         scooterSpeed: st.scooterSpeed, finished: st.finished,
-        boss: Object.assign({},st.boss),
+        walkSpeed:st.buffs.speedMul, boss: Object.assign({},st.boss),
         endless: { wave: st.endless.wave, phase: st.endless.phase, left: Math.round(st.endless.left), affix: st.endless.affix, score: st.endless.score }
       };
     },
@@ -1063,6 +1074,7 @@
       st.scooterDist = snap.scooterDist || 0;
       st.scooterSteer = snap.scooterSteer || 0;
       st.scooterSpeed = snap.scooterSpeed || 0;
+      if(Number.isFinite(snap.walkSpeed))st.buffs.speedMul=snap.walkSpeed;
       if (snap.boss) {
         Object.assign(st.boss,snap.boss);
       }
@@ -1074,7 +1086,7 @@
         st.endless.score = snap.endless.score || 0;
       }
       if (st.night) nights.refresh(false);
-      if (st.mode === 'story' && (st.act !== prevAct || !host.pending('net_act'))) {
+      if ((st.mode === 'story' || (st.night && st.act > 1)) && (st.act !== prevAct || !host.pending('net_act'))) {
         var act = Story.acts[st.act];
         if (act) setTask('net_act', act.name + '：' + act.tip, st.act > 1);
       }

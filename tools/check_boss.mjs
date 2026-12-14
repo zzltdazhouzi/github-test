@@ -69,4 +69,3 @@ for (const flags of [{},{shared:true},{shared:true,union:true},{silence:true},{e
 }
 assert.equal(found.size,5);
 console.log('OK  boss telegraphs, volley caps, shield held 50s, phase boundaries, shielding by cover, four-player scaling and five endings');
-
