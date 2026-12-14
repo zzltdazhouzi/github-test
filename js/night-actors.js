@@ -123,7 +123,7 @@
       if(sees&&suspicion&&!a.st.pursuing&&freeSlot(w,a,a.targetId)){
         if(!a.st.warning||a.st.suspect!==a.targetId){
           a.st.suspect=a.targetId;
-          a.st.warning=w.time+(guard?2.1:dog?1.45:1.75);
+          a.st.warning=w.time+(guard?2.1:dog?1.45:1.75)/NS.modes.pace();
           w.emit('pursuit:warn',{id:a.id,target:a.targetId,x:a.x,z:a.z});
           N.say(a,guard?'guard_warn_1':dog?'poodle_wait':'lecturer_drift',{prio:2});
         }
@@ -139,7 +139,7 @@
         var last=N.lastSeen(a,a.st.suspect,guard?3.6:2.3);
         if(!last||w.time>=a.st.deadline){release(a,w,6);return;}
         a.st.intent=sees?'追赶':'寻找踪迹';a.pose=guard||dog?'chase':'drift';
-        var step=go(a,[last.x,last.z],guard?2.88:dog?3.76:4.15,dt);
+        var step=go(a,[last.x,last.z],NS.modes.pace()*(guard?2.88:dog?3.76:4.15),dt);
         if(!guard&&!dog)a.driftTilt=0.17*Math.sin(w.time*7);
         if(sees&&d<1.16&&N.los(a.x,a.z,target.x,target.z)){
           var k=2.7/Math.max(d,0.4);

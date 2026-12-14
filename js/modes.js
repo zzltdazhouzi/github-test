@@ -99,8 +99,10 @@
       return -1;
     }
     target.invulnUntil=t+0.9;
-    var before=target.hp;
-    target.hp=Math.max(0,target.hp-(Number.isFinite(amount)&&amount>0?amount:20));
+    var before=target.hp,level=host.difficulty?host.difficulty():'normal';
+    var raw=Number.isFinite(amount)&&amount>0?amount:20;
+    var damage=Math.max(1,Math.round(raw*(level==='easy' ? .65:level==='hard'?1.22:1)));
+    target.hp=Math.max(0,target.hp-damage);
     return before-target.hp;
   }
   function damagePlayer(amount, by, doSplash) {
@@ -942,6 +944,7 @@
     setAct: setAct,
     evaluateStoryTransitions: evaluateStoryTransitions,
     canReportStory: canReportStory,
+    pace:function(){var d=host.difficulty();return d==='easy' ? .82 : d==='hard'?1.14:1;},
     reportReady:function(){return isGuest()?guestCanReport:reportReady();},
     tryReportStory: tryReportStory,
     canChallengeBoss: canChallengeBoss,

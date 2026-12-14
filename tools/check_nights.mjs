@@ -79,3 +79,23 @@ const sequence=seed=>{
 assert.equal(sequence(19),sequence(19));
 assert(new Set(Array.from({length:50},(_,i)=>sequence(i))).size>8);
 console.log('OK  event selection, causes, pressure limits, cooldowns, budget, relationship bypass and deterministic seeds');
+// Six in-game hours can pass between jobs. Real-time timers must not accelerate or run during a pause.
+const time=w.NS.time;
+time.restore({day:5});
+let fired=0;
+time.scheduleGame(20,()=>fired++);
+for(let i=0;i<160;i++){
+  const f=time.tick(.05,{progress:.8});
+  time.runTimers(f);
+}
+time.runTimers(time.tick(40,{paused:true,progress:.8}));
+assert.equal(fired,0);
+assert(Math.abs(time.state.realSec-8)<1e-6);
+assert(time.state.shiftMin>30&&time.state.shiftMin<60);
+time.runTimers(time.tick(13,{progress:.8}));
+assert.equal(fired,1);
+for(let i=0;i<1600;i++)time.tick(1,{progress:.95});
+assert.equal(time.formatClock(time.state.shiftMin),'05:59');
+time.endShift();
+assert.equal(time.formatClock(time.state.shiftMin),'06:00');
+console.log('OK  shift clock tracks work while movement, warnings and recovery keep real seconds');

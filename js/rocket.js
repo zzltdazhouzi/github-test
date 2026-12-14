@@ -233,6 +233,7 @@
   /* ================= 关系 ================= */
   function addRel(v) { S.rel = clamp(S.rel + v, 0, CFG.rel.max); R.hudDirty = true; }
   function hourly() {
+    if(NS.modes&&NS.modes.state().night)return;
     var h = Math.floor(host.G.min / 60);
     if (S.lastHour === null || S.lastHour === undefined) { S.lastHour = h; return; }   // 第一次：以当前时钟为基准，不补扣（调试入口 / 旧存档都一样）
     if (h > S.lastHour) { S.lastHour = h; addRel(-CFG.rel.hourlyDecay); }

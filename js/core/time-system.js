@@ -28,6 +28,13 @@
     var realDt = flags.paused ? 0 : uiDt * clamp(state.timeScale, 0, 8);
     var shiftDt = !state.shiftPaused && !flags.follower ? realDt / secPerGameMin(flags.difficulty) : 0;
     var prev = state.shiftMin;
+    // 七夜压缩交接之间的空档。工作量只影响班表的读数，移动、受击、导演冷却仍用原来的秒数。
+    if(shiftDt>0&&Number.isFinite(flags.progress)){
+      var pace=clamp(flags.progress,0,1),lead=355*pace-prev;
+      var rate=0.84+clamp(lead*.16,0,4.1);
+      if(lead<-20)rate=Math.max(0.12,rate*0.42);
+      shiftDt=Math.max(0,Math.min(359-prev,realDt*rate));
+    }
     state.uiSec += uiDt;
     state.realSec += realDt;
     state.shiftMin = clamp(prev + shiftDt, 0, 360);
@@ -76,6 +83,7 @@
   }
 
   NS.time = {
+    endShift:function(){state.shiftMin=360;},
     config: config, state: state, tick: tick, secPerGameMin: secPerGameMin,
     scheduleGame: function (delay, fn, tag) { return schedule('realSec', state.realSec + delay, fn, tag); },
     scheduleShift: function (targetMin, fn, tag) { return schedule('shiftMin', targetMin, fn, tag); },

@@ -3,37 +3,67 @@
   'use strict';
   var NS = window.NS, book = NS.nightBook, M = NS.marketData;
   var key = 'nightshift.v6', $ = function (id) { return document.getElementById(id); };
+  // 同一个档案写入两个世代。校验码检查意外损坏，旧测试档无校验码时仍按字段和工单校验。
+  function checksum(data){
+    var raw=JSON.stringify(data),hash=2166136261;
+    for(var i=0;i<raw.length;i++)hash=Math.imul(hash^raw.charCodeAt(i),16777619);
+    return (hash>>>0).toString(16).padStart(8,'0');
+  }
+  function object(value){return !!value&&typeof value==='object'&&!Array.isArray(value);}
+  function count(value){return Number.isSafeInteger(value)&&value>=0;}
+  function checkpoint(c){
+    if(!object(c)||!object(c.mode)||!object(c.time)||!object(c.W)||!object(c.P))return false;
+    var s=c.mode,n=s.night,r=s.run,d=c.time.day,x=n&&n.director;
+    if(s.mode!=='nights'||!s.active||s.finished||s.scooterOn||!s.boss||s.boss.on||!object(s.buffs)||
+       !object(s.stats)||!object(n)||!object(r)||!count(d)||d<1||d>7||!count(s.act)||s.act<1||s.act>(d===7?3:1)||
+       !Number.isFinite(s.hp)||s.hp<=0||s.hp>100||s.maxHp!==100||!Number.isSafeInteger(r.seed)||
+       !object(r.flags)||!object(r.links)||!object(r.unlock)||!Array.isArray(r.proof)||!Array.isArray(r.history)||
+       r.history.length!==d-1+Number(n.closed)||r.history.some(function(h){return !h||!count(h.seconds);})||
+       !r.proof.every(function(v){return typeof v==='string';})||!object(n.done)||!count(n.page)||!count(n.seq)||
+       !count(n.circuit)||n.circuit>3||typeof n.closed!=='boolean'||(n.closed&&d===7)||!Array.isArray(n.cargo)||
+       !Array.isArray(n.actionLog)||!Array.isArray(n.notes)||n.notes.some(function(note){return !note||typeof note.text!=='string';}))return false;
+    if(![c.P.x,c.P.z,c.P.yaw,c.P.pitch,c.t,c.min,n.changed,n.started].every(Number.isFinite)||
+       c.t<0||c.t!==c.time.realSec||c.min!==c.time.shiftMin||c.min<0||c.min>360||
+       !M.walk.some(function(v){return c.P.x>=v[0]&&c.P.z>=v[1]&&c.P.x<=v[2]&&c.P.z<=v[3];}))return false;
+    if(![c.violations,c.tasks,c.msgs,c.mann,c.W.lockers,c.W.fridges,c.W.notes,c.mktDoors,c.npc.agents,
+         c.market.paid,c.weapons.traps,c.weapons.state.owned].every(Array.isArray)||
+       !object(c.market.items)||!object(c.market.jobs)||!object(c.market.fac)||!object(c.flags)||
+       !c.rocket||c.rocket.v!==1||!count(c.rocket.snacks)||c.rocket.snacks>NS.rocketData.CFG.snack.maxCarry||
+       c.npc.agents.some(function(a){return !a||typeof a.id!=='string'||!Number.isFinite(a.x)||!Number.isFinite(a.z);})||
+       c.tasks.some(function(t){return !t||typeof t.id!=='string'||typeof t.text!=='string';})||
+       c.msgs.some(function(m){return !m||typeof m.text!=='string';}))return false;
+    if(!x||!object(x.counts)||!object(x.cd)||!object(x.signals)||!object(x.entered)||!object(x.groups)||
+       !Array.isArray(x.history)||!Number.isFinite(x.at))return false;
+    var jobs=book.schedule(d,r,n),rows=jobs.flat();
+    // 工单有稳定的 id。重排时保留已完成项，不能要求重新领取已交付的箱子。
+    var cargo=rows.filter(function(t){return t.cargo&&n.done[t.id]&&!rows.some(function(other){
+      return other.drop===t.cargo&&n.done[other.id];
+    });}).map(function(t){return t.cargo;});
+    if(cargo.length!==n.cargo.length||cargo.some(function(label){return !n.cargo.includes(label);}))return false;
+    if(n.closed)return !!n.done.clockOut;
+    if(s.act>1)return !!n.done.break;
+    var page=jobs.findIndex(function(batch){return batch.some(function(t){return !n.done[t.id];});});
+    if(page<0)return false;
+    n.page=page;
+    return true;
+  }
   function readSave(previous) {
-    try {
-      var record = JSON.parse(localStorage.getItem(key + (previous ? '.prev' : '')));
-      if (!record || record.format !== 6 || !record.data) return null;
-      var c = record.data, s = c.mode, n = s && s.night, d = c.time && c.time.day;
-      if (!s || s.mode !== 'nights' || !s.active || s.finished || !n || !s.run || !Number.isInteger(d) || d < 1 || d > 7 ||
-          !Number.isInteger(s.run.seed) || !Array.isArray(s.run.history) || !Array.isArray(s.run.proof) ||
-          !s.run.flags || !s.run.links || !s.run.unlock || !n.done || !Array.isArray(n.cargo) || !Array.isArray(n.notes) ||
-          !Number.isFinite(c.P.x) || !Number.isFinite(c.P.z) || !Number.isFinite(c.t) || !Number.isFinite(c.min) ||
-          !c.market || !c.W || !c.rocket || !Number.isFinite(c.rocket.snacks) || !c.time || !Array.isArray(c.tasks) ||
-          !Array.isArray(c.msgs) || !Array.isArray(c.violations) || !Array.isArray(c.mann) || !Array.isArray(c.W.lockers) ||
-          !s.boss || !s.buffs || !s.stats || s.hp <= 0 || s.hp > 100 || (d < 7 && s.act !== 1)) return null;
-      var jobs = book.schedule(d, s.run, n);
-      if (!Number.isInteger(n.page) || n.page < 0 || n.page > jobs.length ||
-          (n.page === jobs.length && !n.closed && s.act === 1)) return null;
-      // 班表补了新工单或调整了先后时，用稳定的工单 id 重建操作页。
-      if(!n.closed&&s.act===1){
-        var page=jobs.findIndex(function(batch){return batch.some(function(t){return !n.done[t.id];});});
-        if(page<0)return null;
-        n.page=page;
-      }
-      return c;
-    } catch (e) { return null; }
+    try{
+      var record=JSON.parse(localStorage.getItem(key+(previous?'.prev':'')));
+      if(!record||record.format!==6||!record.data)return null;
+      if(record.check!==undefined&&record.check!==checksum(record.data))return null;
+      return checkpoint(record.data)?record.data:null;
+    }catch(e){return null;}
   }
   function save(c) {
-    try {
-      var current = localStorage.getItem(key);
-      if (current && readSave()) localStorage.setItem(key + '.prev', current);
-      localStorage.setItem(key, JSON.stringify({ format: 6, data: c }));
+    try{
+      if(!checkpoint(c))return false;
+      var next=JSON.stringify({format:6,check:checksum(c),data:c});
+      var current=localStorage.getItem(key);
+      if(current&&readSave())localStorage.setItem(key+'.prev',current);
+      localStorage.setItem(key,next);
       return true;
-    } catch (e) { return false; }
+    }catch(e){return false;}
   }
   function blankRun() {
     return { seed: NS.npc.seed || Math.floor(NS.npcApi.rnd() * 2147483647), flags: {}, links: {}, proof: [], unlock: {}, history: [] };
@@ -243,9 +273,19 @@
       note(book.briefs[day()]);
       host.emit('night:start',{day:day()});
     }
+    function progress(){
+      if(!active())return null;
+      var ratio=st.night.page/Math.max(1,steps.length);
+      if(day()!==7)return ratio;
+      if(st.act===1)return ratio*.46;
+      if(st.act===2)return .48;
+      if(st.act===3)return st.hasGun ? .60 : .54;
+      if(st.act===4)return .66+.26*(1-st.boss.hp/Math.max(1,st.boss.maxHp));
+      return st.doorKicked ? .992 : .96;
+    }
     function seal() {
       var n = st.night;
-      n.closed = true;
+      n.closed = true;NS.time.endShift();
       st.run.history.push({ seconds:Math.round(now()-n.started), choice:n.decision || '', earned:n.earnings, mistakes:n.mistakes });
       host.endStoryHunts(); host.closePanels(); NS.voice.stopAll();
       NS.audio.bgm('off');
@@ -261,7 +301,7 @@
     function complete() {
       if(!active()||day()!==7||guest()||!st.hasKey||st.act!==5||st.run.ending)return;
       var r=st.run,n=st.night;
-      r.ending=book.ending(r);
+      NS.time.endShift();r.ending=book.ending(r);
       r.history.push({seconds:Math.round(now()-n.started),choice:n.decision||'',earned:n.earnings,mistakes:n.mistakes});
       var album=completed();
       if(!album.found.includes(r.ending.id))album.found.push(r.ending.id);
@@ -420,9 +460,9 @@
       document.body.classList.remove('night-mode');
       $('clocksub').textContent = '67超市 · 夜班暴走';
     }
-    return { active:active, begin:begin, complete:complete, completed:completed, tick:tick, reset:reset, focus:focus, choices:choices, extras:extras, perform:perform, near:reachable,
+    return { active:active, progress:progress, begin:begin, complete:complete, completed:completed, tick:tick, reset:reset, focus:focus, choices:choices, extras:extras, perform:perform, near:reachable,
       input:input, watch:watch, capture:capture, replayFigure:replayFigure, conditions:conditions, link:link, note:note, refresh:refresh, cancel:clearDialog, choosing:function () { return !!prompt; },
       title:function () { return book.titles[day()]; }, stepCount:function () { return steps.length; },
-      save:save, readSave:function () { return readSave() || readSave(true); } };
+      save:save, readPrevious:function(){return readSave(true);}, readSave:function () { return readSave() || readSave(true); } };
   };
 })();

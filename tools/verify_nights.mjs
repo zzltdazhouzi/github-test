@@ -27,6 +27,7 @@ async function play(p){
       await delay(420);await shot('night-'+s.day+'-receipt');
       assert.equal((await state()).time,s.time,'clock frozen on handover');
       console.log('HANDOVER',s.day,s.time,s.wallet,s.run.history.at(-1),'events',s.night.director.history.map(e=>e.id+'←'+e.cause).join(' '));
+      assert.equal(await read('NS.time.formatClock(NS.time.state.shiftMin)'), '06:00');
       assert(s.night.director.history.length<=22);
       if(s.day===1){assert(s.night.director.history.some(f=>f.id==='lost'));assert(!s.night.director.entered.guard);}
       if(s.day===4)assert.equal(s.night.circuit,3);

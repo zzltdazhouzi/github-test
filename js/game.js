@@ -135,9 +135,9 @@ window.NS.models.ready.then(function startGame() {
 
   /* ================= 设置：难度 / 鼠标灵敏度 / Y 轴反转（存在 localStorage） ================= */
   var DIFFS = {
-    easy:   { label: '实习夜班 · 偏剧情体验，恶意度慢、屏息更宽容', dread: 0.65, speed: 0.82, huntMin: 18, huntVar: 5, warn: 3.4, flashHear: 12, breathSec: 5.5, sniffGrace: 1.20 },
-    normal: { label: '标准夜班 · 完整潜行、屏息与终局盘点博弈',     dread: 1.00, speed: 1.00, huntMin: 26, huntVar: 7, warn: 2.8, flashHear: 16, breathSec: 4.5, sniffGrace: 0.85 },
-    hard:   { label: '连轴加班 · 巡查更快、感知更敏锐、屏息更苛刻', dread: 1.35, speed: 1.12, huntMin: 31, huntVar: 6, warn: 2.2, flashHear: 18, breathSec: 3.9, sniffGrace: 0.65 }
+    easy:   { label: '实习夜班 · 追兵更慢，撞击损失较小，预警更久', dread: 0.65, speed: 0.82, huntMin: 18, huntVar: 5, warn: 3.4, flashHear: 12, breathSec: 5.5, sniffGrace: 1.20 },
+    normal: { label: '标准夜班 · 正常损伤，留意脚步和灯光',     dread: 1.00, speed: 1.00, huntMin: 26, huntVar: 7, warn: 2.8, flashHear: 16, breathSec: 4.5, sniffGrace: 0.85 },
+    hard:   { label: '连轴加班 · 追兵更快，受伤更重，预警更短', dread: 1.35, speed: 1.12, huntMin: 31, huntVar: 6, warn: 2.2, flashHear: 18, breathSec: 3.9, sniffGrace: 0.65 }
   };
   function curDiff() { return DIFFS[SET.diff] || DIFFS.normal; }
   var SET_KEY = 'nightshift.settings.v1';
@@ -1800,7 +1800,7 @@ window.NS.models.ready.then(function startGame() {
 
   /* ---------- 监控 ---------- */
   var cctvScareCamera = W.cams[0].clone();
-  function cctvForbidden() { return G.min >= 212 && G.min < 222; }
+  function cctvForbidden() { return !NS.modes.state().night && G.min >= 212 && G.min < 222; }
   function cctvBait() {
     A.slam(1, panOf(-10.5, -7.5)); A.cctvAlarm(panOf(W.poi.cctv.x, W.poi.cctv.z));
     phone('小丑', S.boss.cctvBait);
@@ -3405,7 +3405,7 @@ window.NS.models.ready.then(function startGame() {
 
   function update(rawDt) {
     var previousClock = Math.floor(G.min + 1e-9);
-    var frame = time.tick(rawDt, { difficulty: SET.diff, follower: NS.net && NS.net.isGuestMatch(),
+    var frame = time.tick(rawDt, { difficulty: SET.diff, progress:NS.modes.nights.progress(), follower: NS.net && NS.net.isGuestMatch(),
       taskFreeze: NS.modes && NS.modes.state().boss.on });
     var dt = frame.realDt;
     time.runTimers(frame);
@@ -3827,7 +3827,15 @@ window.NS.models.ready.then(function startGame() {
       else A.bgm('off');
     } catch (e) {
       console.warn('读取夜班存档失败',e);
+      var prior=NS.modes.nights.readPrevious();
+      try{
+        if(prior){applyCheckpoint(prior);NS.net.startMatch('nights');
+          if(!prior.mode.night.closed)lock();else A.bgm('off');
+          toast('最近一次写入不完整，已回到上一张工单。');return;
+        }
+      }catch(err){console.warn('交班备份不可用',err);}
       rocketHost.returnToLobby('存档不完整，已返回大厅。');
+      $('start-intro').textContent='存档不完整。请重新开班。';
     }
   }
   $('continue-night').onclick = function () { resumeNight(NS.modes.nights.readSave()); };
