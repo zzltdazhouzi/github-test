@@ -261,7 +261,13 @@
       else desc=ms().mode==='endless'?'避开追兵，撑到黑市开放':'跟着当班任务行动';
       set($('floor-goal'),desc);
       set($('floor-area'),zone);
-      set($('floor-proof'),r&&r.proof.length?'已留存　'+r.proof.join('、'):'');
+      var carry=r?r.proof.slice():[];
+      if(r&&r.unlock.softSoles)carry.push('软底鞋');
+      if(r&&r.unlock.grip)carry.push('手套');
+      if(r&&r.unlock.icePack)carry.push('冰袋');
+      if(r&&r.unlock.backupCard)carry.push('备用卡');
+      else if(r&&NS.nightBook.pieces(r))carry.push('打卡纸 '+NS.nightBook.pieces(r)+'/3');
+      set($('floor-proof'),carry.length?'已留存　'+carry.join('、'):'');
       set($('floor-links'),identity());
       set($('floor-clue'),n&&n.notes.length?'最近记录　'+n.notes[n.notes.length-1].text:'');
       var list=n?NS.modes.nights.choices().concat(NS.modes.nights.extras()):[];

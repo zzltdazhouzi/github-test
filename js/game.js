@@ -722,7 +722,10 @@ window.NS.models.ready.then(function startGame() {
       shared:'cage', pos: W.cageDoor.pos, range: 2.6, angle: 0.75, prio: 4,
       enabled: function () { return NS.modes && NS.modes.canOpenCage(); },
       label: function () { return '<b>E</b> 长按撬开后仓围笼铁锁'; },
-      hold: function () { return 1.6; },
+      hold: function () {
+        var r=NS.modes.state().run;
+        return r&&r.unlock.grip?1.2:1.6;
+      },
       done: function () {
         if (NS.modes) NS.modes.tryOpenCage();
       }

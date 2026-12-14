@@ -42,6 +42,29 @@
       tag.rotation.set(-.46,-pi/2,0,'YXZ');
       tag.name='price-'+product.id;
     });
+    // Blue carbon copies are visible in-world after a lead is discovered.
+    var scraps=[];
+    [[2,11.74,.96,5.42,-pi/2],[3,17.79,1.14,6.08,pi],[4,8.39,.78,-14.68,0]].forEach(function(v){
+      var note=print(root,v[1],v[2],v[3],.205,.278,v[4],function(c,H){
+        c.fillStyle='#b5d5de';c.fillRect(0,0,512,H);
+        c.fillStyle='#2e4a64';c.fillRect(20,23,472,86);
+        c.font='bold 55px '+paper;c.fillStyle='#c1e7ef';c.fillText('考勤存根　乙联',45,67);
+        c.fillStyle='#243f59';c.font='bold 104px monospace';c.fillText(['','','067 a','23:67','达 _ _'][v[0]],35,221);
+        for(var j=0;j<5;j++)c.fillRect(35,310+45*j,438,2);
+        c.save();c.rotate(-.15);c.fillStyle='#9b403d';c.font='bold 78px '+paper;c.fillText('待核对',132,470);c.restore();
+        barcode(c,46,H-117,405,70);
+      });
+      note.rotation.set(-.27,v[4],v[0]===3?-.09:.13,'YXZ');
+      note.name='stub'+v[0];scraps.push({mesh:note,day:v[0]});
+    });
+    var outfit=print(root,8.43,1.52,-15.54,1.07,.54,0,function(c,H){
+      c.fillStyle='#f2e7cb';c.fillRect(0,0,512,H);
+      c.fillStyle='#15473b';c.fillRect(0,0,512,71);c.fillStyle='#fff7db';
+      c.font='bold 39px '+paper;c.fillText('劳保用品领用处',27,36);
+      c.fillStyle='#26382d';c.font='bold 31px '+paper;c.fillText('软底鞋　　防滑手套',28,126);
+      c.font='25px '+paper;c.fillText('夜班员工凭工牌登记 · 每班限领一项',26,183);
+      c.fillStyle='#953923';c.fillRect(23,217,463,4);
+    });
     var desk=M.serviceDesk;
     // The ID and service sign sit on top of the actual counter, not on a separate interaction hotspot.
     var badge=new T.Group();root.add(badge);badge.position.set(desk.x+.12,1.08,desk.z+.08);
@@ -135,6 +158,11 @@
       var m=NS.modes.state(),n=m.night,t=host.now();
       var inStore=m.active&&n&&!m.finished&&!m.scooterOn;
       badge.visible=!!(inStore&&NS.time.state.day===1&&!n.done.card);
+      scraps.forEach(function(rec){
+        var hint=NS.nightBook.scraps[rec.day];
+        rec.mesh.visible=!!(inStore&&rec.day===NS.time.state.day&&n.done[hint.after]&&!m.run.unlock[rec.mesh.name]);
+      });
+      outfit.visible=!!(inStore&&NS.time.state.day>=2&&NS.time.state.day<=5);
       roll.visible=false;
       if(inStore&&n.curtainUntil>t){
         var left=n.curtainUntil-t;

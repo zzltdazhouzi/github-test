@@ -40,7 +40,34 @@ async function play(p){
       continue;
     }
     if(s.act!==1){assert.equal(s.day,7);return finale(p);}
+    const optional=process.env.NS_SIDETRIP==='1';
+    if(optional){
+      const available=await read('NS.modes.nights.extras()');
+      const extra=available.find(t=>/^stub[234]$/.test(t.id)||t.id==='outfit');
+      if(extra){
+        let selected=false;
+        for(let i=0;i<=available.length+1;i++){
+          await p.press('KeyJ');
+          if(await read('NS.modes.nights.focus().id')===extra.id){selected=true;break;}
+        }
+        assert(selected,'side job navigation');
+        const {after}=await playStation(p,{...s,goals:[extra]},sites);
+        if(extra.id==='outfit'){
+          assert.equal(after.wallet,s.wallet-5);
+          assert(after.run.unlock[extra.options[0].unlock]);
+        }else assert(after.run.unlock[extra.id]);
+        continue;
+      }
+    }
     const {t,after}=await playStation(p,s,sites);
+    if(t.id==='dario'&&optional)assert(after.run.unlock.backupCard);
+    if(t.id==='sealCold'){
+      if(s.run.flags.trolley)assert.equal(s.night.cargo.length,2);
+      assert(after.night.deliveredAt>=s.time&&after.night.deliveredAt<=after.time);
+      assert.equal(after.run.flags.chilled,after.night.deliveredAt<=s.night.chillUntil);
+      assert.equal(!!after.run.unlock.icePack,after.run.flags.chilled);
+      console.log('COLD CHAIN',after.run.flags.chilled,after.time.toFixed(2),s.night.chillUntil.toFixed(2));
+    }
     if(process.env.NS_NO_RELOAD!=='1'&&(t.id==='box'||t.id==='fit')){
       await p.load();
       await click('#continue-night');await delay(650);

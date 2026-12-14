@@ -73,6 +73,8 @@
     }
     function check(job,id){
       var n=st.night;
+      if(job.cargo&&n.cargo.includes(job.cargo))return '已经领过这件货了。';
+      if(job.drop&&(!n.cargo.includes(job.drop)||!n.carriers[job.drop]))return '还没领到这件货。';
       if(job.cargo&&carried(id).length>=capacity(id))return '拿不下了，先送手里的货。';
       if(job.drop&&n.carriers[job.drop]!==id){
         var other=NS.net.worker(n.carriers[job.drop]);
@@ -93,10 +95,13 @@
         }
       }
       if(job.drop){
-        n.cargo.splice(n.cargo.indexOf(job.drop),1);
+        var loaded=n.cargo.indexOf(job.drop);
+        if(loaded<0)return;
+        n.cargo.splice(loaded,1);
         delete n.carriers[job.drop];
         if(job.drop==='冷链箱'){
-          r.flags.chilled=clock()<=n.chillUntil;
+          n.deliveredAt=clock();
+          r.flags.chilled=n.deliveredAt<=n.chillUntil;
           if(r.flags.chilled){
             r.unlock.icePack=true;
             message(id,'冷链完好，留下一只冰袋，明晚能恢复 20 点心态。');

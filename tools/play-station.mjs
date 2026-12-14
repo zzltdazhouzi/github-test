@@ -33,6 +33,7 @@ export async function playStation(p,s,sites){
   await face(point[0],point[2],Math.max(-.8,Math.atan2(point[1]-1.6,Math.hypot(stand[0]-point[0],stand[1]-point[2]))));
   await delay(100);
   assert((await p.pose()).prompt?.includes(t.label),JSON.stringify({t,pose:await p.pose()}));
+  if(t.optional)await shot('night-'+s.day+'-'+t.id+'-before');
   if(t.hold){
     await key('KeyE',true);
     try{await until(async()=>{await p.ready();return read('NS.modes.state().night.seq>'+s.night.seq)},'complete '+t.id,14500,40)}

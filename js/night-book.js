@@ -192,8 +192,8 @@
         job('routeCheck','rollup','查看货运出口',2.1,{note:'卷帘门焊死了。唯一能出去的地方还是正门。'}),
         job('address','cctvDesk','调取监控 · 查入口',0,{camera:1,clue:'车头朝南。玻璃门外的蓝车还能用。'}),
         choose('cache','rocket','分配最后一笔班费','留给明晚的物资，现场领取。',[
-          {text:'加厚围裙 · 挡 2 次撞击 · 4 包',cost:4,unlock:'apron'},
-          {text:'应急灯 · 提前预警 · 3 包',cost:3,unlock:'lamp'},
+          {text:'加厚围裙 · 挡 2 次撞击 · 6 包',cost:6,unlock:'apron'},
+          {text:'应急灯 · 提前预警 · 5 包',cost:5,unlock:'lamp'},
           {text:'保留辣条',flag:'reserve'}]),
         job('seal','fire','检查消防通道',2,{unlock:'route'}),
         job('call','bossPhone','回复最后一通电话',0,{note:'小丑老板｜明天不用打卡了。你已经在里面了。'}),
@@ -239,6 +239,33 @@
     });
     return result;
   }
+  // Thermal paper found away from the normal route. Two matching ends make
+  // the duplicate personnel number legible in the fifth night's recording.
+  var scraps={
+    2:{after:'doorTape',at:'hh_soap',where:'日用品区最外排',text:'洗洁精瓶底压着一截热敏纸。工号 067 下面还有一个小写的 a。'},
+    3:{after:'stockList',at:'fr_veg',where:'生鲜岛青菜筐',text:'菜筐里的标签背面有一排指纹。签收时间 23:67，末尾好像是个 a。'},
+    4:{after:'key',at:'sofa',where:'休息室沙发缝',text:'坐垫里夹着半张打卡单。被折掉的那一栏透出一个字，达。'}
+  };
+  function pieces(run){return [2,3,4].filter(function(d){return run.unlock['stub'+d];}).length;}
+  function sideWork(d,run,n) {
+    var out=[],u=run.unlock,row=scraps[d];
+    if(row&&n.done[row.after]&&!u['stub'+d]){
+      out.push(job('stub'+d,row.at,'对光读半张打卡纸',1.6,{optional:true,torch:true,
+        unlock:'stub'+d,note:row.text}));
+    }
+    if((d===2&&n.done.meet||d===3&&n.done.claim||d===5&&n.done.rotation)&&!n.done.outfit){
+      var gear=[];
+      if(!u.softSoles)gear.push({text:'软底鞋 · 跑动声减半 · 5 包',cost:5,unlock:'softSoles',
+        note:'软底鞋已经发给全班同事，跑动声只传 3 米。装货的购物车还是很响。'});
+      if(!u.grip)gear.push({text:'防滑手套 · 搬放加快四分之一 · 5 包',cost:5,unlock:'grip',
+        note:'全班领到防滑手套，搬放货物和处理围笼少花四分之一的时间。'});
+      if(gear.length){
+        gear.push({text:'这班先不领'});
+        out.push(Object.assign(choose('outfit','sofa','领用劳保用品','每班限领一种，班费共用，之后几晚都能用。',gear),{optional:true}));
+      }
+    }
+    return out;
+  }
   function cartAt(now,n) {
     var home=M.stations.cart.point,elapsed=now-((n.cartReady||0)-18);
     var out=elapsed>=0&&elapsed<9,k=out?Math.min(1,elapsed/2.1):0,j=out?Math.min(1,(9-elapsed)/2.4):0;
@@ -258,7 +285,7 @@
     };
     if (f.engineer && r.unlock.dario) return {
       id:'restore', title:'最后一条备份',
-      text:'维修员接通了旧机器。监控里那个人终于转过身，胸牌上写着“达里奥”。录音只有一句话，“我也下班了。”'
+      text:'维修员接通了旧机器。监控里那个人终于转过身，胸牌上写着“达里奥”。屏幕上，最后一条没能签退的工号变成了灰色。'
     };
     if (f.shared && l.duck>0) return {
       id:'paid', title:'一人一张工资条',
@@ -270,5 +297,5 @@
     };
   }
 
-  NS.nightBook = { cartAt:cartAt, price:price, offers:offers, ending: ending, titles: titles, briefs: briefs, endings: endings, schedule: schedule, circuits: circuits };
+  NS.nightBook = { scraps:scraps,pieces:pieces,sideWork:sideWork,cartAt:cartAt, price:price, offers:offers, ending: ending, titles: titles, briefs: briefs, endings: endings, schedule: schedule, circuits: circuits };
 })();

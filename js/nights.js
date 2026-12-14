@@ -75,7 +75,7 @@
   NS.attachNightMode = function (st, host, hooks) {
     var delivery=NS.attachDelivery(st,host);
     var seenNotes=new Set(),tape=null, terminal=NS.terminals.create($,host.A);
-    var prompt = null, interactions = [], steps = [], lastKey = '', lastText = '', selected = 0, selectedId = null, side = -1;
+    var prompt = null, interactions = [], steps = [], lastKey = '', lastText = '', selected = 0, selectedId = null, side = -1, sideId=null;
     var now = function () { return NS.time.state.realSec; };
     var day = function () { return NS.time.state.day; };
     var guest = function () { return NS.net && NS.net.isGuestMatch(); };
@@ -95,6 +95,7 @@
       if(mine.length&&pending.length>1)pending=pending.filter(function(t){return !t.cargo||!delivery.check(t,worker(actor));});
       if(mine.length&&pending.length>1)pending.sort(function(a,b){return Number(mine.includes(b.drop))-Number(mine.includes(a.drop));});
       return pending.map(function(t){
+        if(st.run.unlock.grip&&(t.cargo||t.drop)&&t.hold)return Object.assign({},t,{hold:Math.round(t.hold*7.5)/10});
         return t.pick&&NS.market.itemState(t.pick)!=='ok'
           ?Object.assign({},t,{hold:2.45,label:'拆备用箱 · '+M.stations[t.pick].name})
           :t;
@@ -109,7 +110,7 @@
       if(day()>=4&&now()>=(n.extReady||0))out.push({optional:true,id:'shelter',kind:'shelter',label:'拉下防火帘 · 甩开追兵',at:'fire',hold:0.65});
       var health=actor&&Number.isFinite(actor.hp)?actor.hp:st.hp;
       if(day()>=4&&!n.done.sip&&health<100)out.push({optional:true,id:'sip',kind:'sip',label:'洗脸提神 · 恢复 18 心态',at:'wcSink',hold:1.5});
-      return out;
+      return out.concat(book.sideWork(day(),st.run,n));
     }
     function extraKey(n){
       return n&&n.director?[n.director.revision,!!n.director.offer,NS.market.broken('light'),n.cartReady>now(),n.extReady>now(),st.hp<100].join('/'):'';
@@ -141,7 +142,11 @@
     }
 
     function focus() {
-      if(side>=0){var extra=extras();if(extra[side])return extra[side];side=-1;}
+      if(sideId){
+        var extra=extras().find(function(t){return t.id===sideId;});
+        if(extra)return extra;
+        side=-1;sideId=null;
+      }
       var items = choices();
       if (items.length) return items[selected % items.length];
       if (!live()) return null;
@@ -260,7 +265,8 @@
       });
       selected=tracked?Math.max(0,list.findIndex(function(t){return t.id===tracked;})):0;
       if(!selected)selectedId=null;
-      if(!continuing||!extras()[side])side=-1;
+      side=continuing&&sideId?extras().findIndex(function(t){return t.id===sideId;}):-1;
+      if(side<0)sideId=null;
       if (list.length) {
         lastText = taskLabel(list[selected]);
         host.removeTask('shift_job');
@@ -273,6 +279,13 @@
         $('shift-title').textContent = book.titles[day()];
         $('shift-balance').textContent = '完成 ' + Object.keys(n.done).length + ' 项　　入账 ' + n.earnings + ' 包　　结余 ' + NS.market.wallet() + ' 包';
         $('shift-kept').textContent = '留存凭据　' + (st.run.proof.join('、') || '无');
+        var kept=[];
+        if(st.run.unlock.softSoles)kept.push('软底鞋');
+        if(st.run.unlock.grip)kept.push('防滑手套');
+        if(st.run.unlock.icePack)kept.push('冰袋');
+        if(st.run.unlock.backupCard)kept.push('备用卡');
+        else if(book.pieces(st.run))kept.push('打卡纸 '+book.pieces(st.run)+'/3');
+        $('shift-equipment').textContent=kept.length?'带到下班次　'+kept.join('、'):'';
         $('shift-lore').textContent = book.endings[day()];
         $('shift-next').textContent = guest() ? '等待房主交班' : '第 ' + (day()+1) + ' 夜　' + book.titles[day()+1] + '　→';
         $('shift-next').disabled = !!guest();
@@ -380,7 +393,19 @@
       if (t.note) note(t.note);
       if (t.audit) note(M.stations[t.audit].name + (t.audit === t.missing ? ' · 0 箱，价签还在。' : ' · 1 箱，封签完好。'),'盘点');
       if (t.clue) note(t.clue,'监控回放');
-      if (t.options && !t.options.some(function (o) { return o.wrong; })) n.decision = t.label + '　' + t.text;
+      var scrap=book.scraps[day()];
+      if(scrap&&t.id===scrap.after)note(scrap.where+'有张打卡纸。开手电对光看，两片就能拼工号。J 切换支线。','失物招领');
+      if(t.id==='meet'||t.id==='claim'||t.id==='rotation')note('休息室沙发旁可以用班费领劳保用品，按 J 选工位。','夜班群');
+      if(/^stub[234]$/.test(t.id))note('收好第 '+book.pieces(r)+' 片，等能调取员工通道录像时再对照。','旧工号');
+      if(t.id==='dario'){
+        if(r.proof.length>1||book.pieces(r)>=2)r.unlock.dario=true;
+        if(book.pieces(r)>=2){
+          r.unlock.backupCard=true;
+          note('工号 067a，旧系统的备用卡。老板点名时刷这张卡，可以拦下一轮广播。','档案室');
+        }
+      }
+      if(!t.optional && t.options && !t.options.some(function (o) { return o.wrong; })) n.decision = t.label + '　' + t.text;
+      if(t.id==='lastLocker'&&r.unlock.backupCard)note('备用卡已插进播控机，能替全班挡住第一次点名。','档案室');
       if (t.close) seal();
       if (t.finale) hooks.setAct(2);
       host.emit('night:work',{id:t.id,at:t.at,by:actor.id || 'mj',x:actor.x,z:actor.z});
@@ -503,8 +528,11 @@
         return true;
       }
       if(code==='KeyY'&&NS.net.inMatch()&&delivery.carried().length){delivery.handle();return true;}
-      if(code==='KeyJ'&&extras().length){side++;if(side>=extras().length)side=-1;host.A.click();return true;}
-      if (code==='KeyZ'&&side>=0){side=-1;host.A.click();return true;}
+      if(code==='KeyJ'&&extras().length){
+        var extra=extras();side++;if(side>=extra.length)side=-1;
+        sideId=side>=0?extra[side].id:null;host.A.click();return true;
+      }
+      if (code==='KeyZ'&&side>=0){side=-1;sideId=null;host.A.click();return true;}
       if (code === 'KeyZ' && choices().length > 1) {
         selected = (selected+1)%choices().length;selectedId=choices()[selected].id;host.A.click();
         host.setTaskText('shift_job',taskLabel(focus())); return true;
@@ -529,7 +557,7 @@
     }
     function reset() {
       heardPA=0;seenNotes.clear(); tape=null; $('shift-tape').hidden=true;
-      clearInts(); steps=[]; lastKey=''; selected=0;side=-1;
+      clearInts(); steps=[]; lastKey=''; selected=0;side=-1;sideId=null;
       $('shift-close').hidden = true;
       document.body.classList.remove('night-mode');
       $('clocksub').textContent = '67超市 · 夜班暴走';

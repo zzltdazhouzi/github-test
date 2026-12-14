@@ -243,7 +243,7 @@
     } else if(ev==='pursuit:block')host.toast('卸货工拦下了追兵');
     else if(ev==='antman:rumor')signal(x,'rumor',d.by);
     else if(ev==='antman:cameo'&&!m.run.unlock.antman){
-      m.run.unlock.antman=true;NS.market.payNight('little',2);n.earnings+=2;
+      m.run.unlock.antman=true;n.earnings+=NS.market.payNight('little',2);
       notify('小号考勤卡背面有两包辣条。','失物招领');
     } else if(ev==='poodle:repeat'){
       NS.market.noise(d.x,d.z,9,5,'复读');
@@ -255,7 +255,6 @@
       }
       if(d.id==='meet')NS.Rocket.guide(at('dr_milk'));
       if(d.id==='prep'&&m.run.flags.trolley)NS.market.noise(d.x,d.z,9,4,'cart');
-      if(d.id==='archive'&&m.run.proof.length>1){m.run.unlock.dario=true;}
       if(d.id==='restore'){NS.market.repair('light','mj');x.dimTo=0;}
     }
   }
@@ -295,7 +294,7 @@
       var speed=Math.hypot(p.x-prev.x,p.z-prev.z)/(t-prev.t);
       if(speed>1.15&&(cart||speed>3.8)){
         lastStep[p.id].cd=t+(cart?2.75:2.2);
-        NS.market.noise(p.x,p.z,cart?10:6,3,cart?'cart':'run');
+        NS.market.noise(p.x,p.z,cart?10:m.run.unlock.softSoles?3:6,3,cart?'cart':'run');
         if(cart&&p.id==='mj')host.A.thud();
       }
     });

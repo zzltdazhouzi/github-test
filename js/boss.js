@@ -36,7 +36,7 @@
       b.volley=0; b.cycles=0; b.serial=0; b.lastSeen=null; b.openings=0; b.broken=false;
       b.started=time(); b.support=flag('guardCall')?'guard':flag('techCall')?'tech':flag('duckCall')?'duck':'';
       b.supportStrong=b.support==='guard'?links('guard')>=2:b.support==='duck'?links('duck')>=2:(links('ironman')>=2||!!flag('coldPower'));
-      b.heard=null; b.chosen=''; b.pulse=0;
+      b.heard=null; b.usedCard=false; b.chosen=''; b.pulse=0;
       lastHit=Object.create(null);
       hooks.task('act_boss','避开冲刺红线，趁老板喘气时反击',true);
       if (NS.audio.bgm) NS.audio.bgm('boss');
@@ -223,6 +223,12 @@
         a.pose='talk';a.speed=0;
         if(done) {
           var blast=b.action==='blast';
+          if(blast&&st.run&&st.run.unlock&&st.run.unlock.backupCard&&!b.usedCard){
+            b.usedCard=true;host.A.beep();
+            rest(4.1,'备用工号签退 · 广播被拦截，趁现在反击');
+            host.emit('boss:intercept',{id:'067a'});
+            return;
+          }
           players.forEach(function(player){if(visible(mark,player,mark.r))hurt(player,mark.x,mark.z,blast?19:12,blast?4:1.5);});
           b.pulse=t;b.flash={x:mark.x,z:mark.z,r:mark.r};
           if(b.shield)track(4.0);else rest(blast?3.6:3.25);

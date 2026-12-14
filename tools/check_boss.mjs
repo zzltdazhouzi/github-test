@@ -13,7 +13,7 @@ function simulation(team=1, flags={},links={}) {
   const NS={marketData:M,audio:{},npc:{get(){return null;}},market:{startDomain(){domain=true;}}};
   runInNewContext(script('boss'),{window:{NS}});
   const cues=[];
-  const host={playersList:()=>players,P:players[0],now:()=>tm,clearWalk:()=>!blocked,sub(){},toast(){},
+  const host={A:{beep(){}},playersList:()=>players,P:players[0],now:()=>tm,clearWalk:()=>!blocked,sub(){},toast(){},
     damageTarget(id){victims.push(id);},emit(k,d){if(k==='boss:cue')cues.push(d);}};
   const fight=NS.attachBoss(st,host,{spawn:()=>a,finish:()=>{kills++;st.boss.on=false;},hud(){},task(){}});
   fight.begin(1);
@@ -48,7 +48,14 @@ for(let i=0;i<2;i++){solo.advance(.61);solo.hit();}
 assert.equal(solo.b.phase,3);assert.equal(solo.b.hp,140);
 solo.until('blast');
 const n=solo.victims.length;solo.advance(2.05);assert.equal(solo.victims.length,n);
-solo.block();solo.advance(.46);assert.equal(solo.victims.length,n,'counter shelving blocks shock damage');
+solo.st.run.unlock={backupCard:true};
+solo.advance(.46);
+assert.equal(solo.victims.length,n,'the spare ID interrupts the first broadcast');
+assert.equal(solo.b.usedCard,true);
+solo.until('blast');solo.advance(2.45);
+assert.equal(solo.victims.length,n+1,'spare ID is single use');
+solo.until('blast');solo.advance(2.05);
+solo.block();solo.advance(.46);assert.equal(solo.victims.length,n+1,'counter shelving blocks shock damage');
 assert(solo.cues.some(v=>v.action==='soup'));
 const multi=simulation(4,{guardCall:true},{guard:3});
 assert.equal(multi.st.buffs.armor,2);
