@@ -122,6 +122,9 @@ function controls({read,click,key,press,errors}){
       if((await read('NS.debug.find("E")')||'').match(/(推开|打开|开门).*(后仓|卫生间)|后仓.*推开/)){
         await press('KeyE');await delay(300);
       }
+      // Low frame rates can overshoot a short step. Take the same precision step as a player.
+      const fine=d<.66;
+      if(fine)await key('ControlRight',true);
       let t=Date.now(),best=d;
       await key('KeyW',true);
       try {
@@ -132,7 +135,7 @@ function controls({read,click,key,press,errors}){
           if(Math.abs(delta(Math.atan2(u.x-x,u.z-z),u.yaw))>0.10)break;
           await delay(10);
         }
-      } finally{await key('KeyW',false);}
+      } finally{await key('KeyW',false);if(fine)await key('ControlRight',false);}
       const u=await pose();
       if(Math.hypot(x-u.x,z-u.z)>last-.02)stuck++; else stuck=0;
       last=Math.hypot(x-u.x,z-u.z);

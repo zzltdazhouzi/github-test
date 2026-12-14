@@ -354,6 +354,12 @@ tensionHost.G.hunt = null;
 assert.ok(runTension(60).length > 0, '猎杀结束后压迫感应该回来');
 console.log('OK  dread ambience: silent during the opening show / hunt / boss / after the M870, fires only out of sight with occlusion');
 
+// Keep the original browser variants independent. The offline suite always includes the V6 rules.
+for (const file of ['check_nights.mjs','check_delivery.mjs','check_boss.mjs']) {
+  const result=spawnSync(process.execPath,[path.join(root,'tools',file)],{cwd:root,stdio:'inherit',windowsHide:true});
+  if(result.error)throw result.error;
+  assert.equal(result.status,0,'V6 regression '+file);
+}
 if (process.env.NS_VERIFY_ORIGIN) await verifyBrowser(process.env.NS_VERIFY_ORIGIN);
 
 async function eventually(action, description, timeout = 15000, interval = 100) {
