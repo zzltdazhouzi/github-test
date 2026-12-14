@@ -147,7 +147,7 @@
     id: 'turboDrift', cd: 2, commit: 3, stick: 0.5,
     score: function (a, w) {
       if (!NS.modes || !NS.modes.lecturerTurbo || !NS.modes.lecturerTurbo()) return 0;
-      return w.hidden ? 0 : 1.15;
+      return N.seesPlayer(a,w) || N.lastSeen(a,'rush',3) ? 1.15 : 0;
     },
     start: function (a) {
       a.alert = true; a.d.driftCd = 0; a.d.biteCd = 0; a.pose = 'drift';
@@ -156,9 +156,11 @@
     },
     tick: function (a, w, dt) {
       if (!NS.modes || !NS.modes.lecturerTurbo || !NS.modes.lecturerTurbo()) { a.driftTilt = 0; return true; }
-      var t = N.targetNear ? N.targetNear(a.x, a.z) : { id: 'mj', x: w.P.x, z: w.P.z };
-      if (!t) return true;
-      a.targetId = t.id; a.targetPos = t;
+      var sees=N.seesPlayer(a,w);
+      if (sees) N.remember(a,'rush',a.targetPos.x,a.targetPos.z);
+      var last=N.lastSeen(a,'rush',3);
+      if (!last) { a.alert=false; return true; }
+      var t={id:a.targetId,x:last.x,z:last.z};
       var r = moveTo(a, t.x, t.z, 4.45, dt);
       var d = Math.hypot(t.x - a.x, t.z - a.z);
       a.d.driftCd -= dt; a.d.biteCd -= dt;
@@ -168,7 +170,7 @@
       }
       a.driftTilt = Math.sin(w.time * 7) * 0.22;
       a.pose = d < 2.2 ? 'bite' : 'drift';
-      if (d < 1.35 && a.d.biteCd <= 0) {
+      if (sees && d < 1.35 && a.d.biteCd <= 0 && a.actT > 0.75) {
         a.d.biteCd = 2.0;
         if (NS.audio && NS.audio.lecturerBite) NS.audio.lecturerBite();
         N.say(a, 'lecturer_bite', { prio: 2, force: true });
@@ -869,7 +871,7 @@
     { id: 'thanos_shop',   at: 26,   deadline: 44,  voice: false, entry: { thanos: 'doorOut' } },
     { id: 'iron_tease',    at: 36,   deadline: 64,  voice: true,  entry: { ironman: 'doorOut' }, after: ['thanos_shop'] },
     { id: 'strange_tease', at: 54,   deadline: 86,  voice: true,  entry: { strange: 'doorOut' }, after: ['thanos_shop'] },
-    { id: 'jarvis_rebel',  at: 88,   deadline: 104, voice: true,  after: ['iron_tease'] },
+    { id: 'jarvis_rebel',  at: 88,   deadline: 111, voice: true,  after: ['iron_tease'] },
     { id: 'poodle_unease', at: 104,  deadline: 118, voice: true,  entry: { poodle: 's11_0' } }
   ];
   D.directorWindow = 150;          // 现实秒：超过这个时间把出场权交还给 D.schedule

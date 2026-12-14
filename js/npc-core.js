@@ -70,6 +70,7 @@
       var t = ts[i];
       if (t.hidden || t.downed) continue;
       var range = (s.sight || 8) * (t.crouch ? (s.crouchMul || 0.55) : 1) * (t.flashOn ? 1.25 : 1);
+      if (NS.director && NS.director.darkAt && NS.director.darkAt(t.x,t.z) && !t.flashOn) range *= 0.57;
       var d = dist(a, t.x, t.z);
       if (d < bd && seesPoint(a, t.x, t.z, range, s.fov || 2.2)) { bd = d; best = t; }
     }
@@ -275,16 +276,16 @@
     return { id: H.who === 'guard' ? 'guard' : 'monster', x: p.x, z: p.z, busy: H.state === 'chase' };
   }
   function rocketActor() {
-    var S = NS.Rocket && NS.Rocket.state(); if (!S || S.mode === 'shout') return null;
+    var S = NS.Rocket && NS.Rocket.state(); if (!S || S.mode === 'shout' || NS.Rocket.available && !NS.Rocket.available()) return null;
     return { id: 'rocket', x: S.x, z: S.z };
   }
   function meet(a, w) {
-    if (a.conv || time < (a.meetAt || 0)) return;
+    if (a.st.pursuing || a.st.warning || a.conv || time < (a.meetAt || 0)) return;
     a.meetAt = time + 0.5;
     var j, b;
     for (j = 0; j < agents.length; j++) {
       b = agents[j];
-      if (b === a || b.conv || !b.active) continue;
+      if (b === a || b.conv || !b.active || b.st.pursuing || b.st.warning) continue;
       if (Math.hypot(a.x - b.x, a.z - b.z) < 4.2 && tryConverse(a, b, w)) return;
     }
     var others = [huntActor(w), rocketActor()];
@@ -365,7 +366,7 @@
         } else if (has && (G.min >= s.to || G.min < s.from - 0.01) && !byId[s.id].keep && !byId[s.id].modeOwned && !byId[s.id].directorOwned) despawn(s.id);
       }
     }
-    if (D.onTick) D.onTick(world());          // 角色数据每秒一次的全局逻辑（离场者返场、特殊事件）
+    if (D.onTick && !NS.modes.state().night) D.onTick(world());          // 角色数据每秒一次的全局逻辑（离场者返场、特殊事件）
   }
 
   /* ================= 事件（来自游戏其它部分） ================= */
@@ -611,6 +612,10 @@
       for (j = 0; j < a.ints.length; j++) if (a.ints[j].dyn) a.ints[j].pos.set(a.x, a.ints[j].posY || 1.15, a.z);
       host.openDoors(a.x, a.z);
       decay(a, dt);
+      if (NS.modes.state().night && NS.market.slippery && NS.market.slippery(a.x,a.z) && a.path && !a.st.spillCd) {
+        a.slipUntil=time+1.7;a.st.spillCd=time+8;emit('npc:slip',{id:a.id,x:a.x,z:a.z});
+      }
+      if(a.st.spillCd && time>a.st.spillCd)delete a.st.spillCd;
       // 踩到白色粘液陷阱 / 拖把湿滑区：讲师原地狂转、小丑与贵宾犬打滑硬直！
       if ((a.id === 'lecturer' || a.id === 'clown' || a.id === 'poodle') && NS.weapons && NS.weapons.checkTraps && NS.weapons.checkTraps(a.x, a.z)) {
         if (NS.audio && NS.audio.slipFall) NS.audio.slipFall(0);
@@ -648,7 +653,7 @@
         var d = {};
         Object.keys(a.d).forEach(function (k) { var v = a.d[k]; if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') d[k] = v; });
         return { id: a.id, x: a.x, z: a.z, yaw: a.yaw, wallet: a.wallet, anger: a.anger, fear: a.fear, rel: a.rel, cd: a.cd, d: d, cart: a.cart, visible: a.visible, st: a.st, active: a.active, keep: !!a.keep,
-          modeOwned: !!a.modeOwned, directorOwned: !!a.directorOwned, hp: a.hp, slime: a.slime, stunUntil: a.stunUntil, slipUntil: a.slipUntil };
+          mem:a.mem, targetId:a.targetId, modeOwned: !!a.modeOwned, directorOwned: !!a.directorOwned, hp: a.hp, slime: a.slime, stunUntil: a.stunUntil, slipUntil: a.slipUntil };
       })
     };
   }
@@ -659,13 +664,14 @@
     portals.slice().forEach(closePortal);
     playerSlow = 1; slowUntil = 0; trail = [];
     time = host.now(); schedT = 0; started = false;
+    data().rumor=0;data().antDone=false;
     if (!s || !s.agents) return;
     s.agents.forEach(function (r) {
       var a = spawn(r.id, { x: r.x, z: r.z, yaw: r.yaw }); if (!a) return;
       a.wallet = r.wallet || 0; a.anger = r.anger || 0; a.fear = r.fear || 0; a.rel = r.rel || {}; a.cd = r.cd || {}; a.cart = r.cart || [];
       a.visible = r.visible !== false; a.mood = moodOf(a);
       a.st = r.st || {}; a.active = r.active !== false; a.keep = !!r.keep;
-      a.modeOwned = !!r.modeOwned; a.directorOwned = !!r.directorOwned; a.hp = r.hp; a.slime = r.slime || 0;
+      a.mem=r.mem||a.mem; a.targetId=r.targetId||'mj'; a.modeOwned = !!r.modeOwned; a.directorOwned = !!r.directorOwned; a.hp = r.hp; a.slime = r.slime || 0;
       a.stunUntil = r.stunUntil || 0; a.slipUntil = r.slipUntil || 0;
       if (a.model) a.model.group.visible = a.visible;
       if (a.def.onRestore) a.def.onRestore(a, r.d || {}, world());
@@ -702,6 +708,7 @@
     rnd: rnd, rr: rr, pick: pick, clamp: clamp, angDiff: angDiff,
     dist: dist, dist2: function (a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }, los: los, walk: walk,
     seesPoint: seesPoint, seesPlayer: seesPlayer, hears: hears, remember: remember, lastSeen: lastSeen, trailAged: trailAged,
+    targets:getTargets, hurt:function(id,by,amount,kx,kz){return host.damageTarget(id,by,amount,kx,kz,false);},
     go: plan, step: step, face: face, say: say, sayAt: sayAt,
     relAdd: relAdd, angerAdd: angerAdd, fearAdd: fearAdd, moodOf: moodOf,
     onCd: function (a, k) { return (a.cd[k] || 0) > time; }, cd: function (a, k, sec) { a.cd[k] = time + sec; },

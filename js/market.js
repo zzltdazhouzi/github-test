@@ -565,6 +565,9 @@
       return value;
     },
     showCargo: function (on) { if (carryMesh) carryMesh.visible = !!on; },
+    slippery:function(x,z){
+      return Object.keys(spills).some(function(k){var p=M.poi[k];return spills[k]&&p&&Math.hypot(x-p[0],z-p[2])<0.96;});
+    },
     showSpill: function (id,on) { spills[id] = !!on; fx.setSpill(id,!!on); },
     loss: function () { return st.loss; },
     workDone: function () { return st.done; }, workTotal: function () { return st.assigned; },

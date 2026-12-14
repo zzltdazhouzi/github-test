@@ -1945,27 +1945,29 @@
     var cold = G.cold ? 1 : 0;
     var rear = (G.rearState === 'ajar' && !G.blackout) ? (Math.random() < 0.22 ? 0.2 : 1) : 1;
     var off = G.blackout || G.lightsOff || hunt || (NS.modes && NS.modes.isBlackout && NS.modes.isBlackout());
-    NS.surf.setEnvStrength(off ? 0 : f);
+    var ms=NS.modes.state(),nightOut=ms.night && NS.time.state.day===4 && !ms.night.done.restore;
+    function dark(pl){return ms.night && NS.director.darkAt(pl.position.x,pl.position.z);}
+    NS.surf.setEnvStrength(off ? 0 : nightOut ? 0.14 : f);
     L.ceil.forEach(function (pl, i) {
-      var dead = !!G.dim && G.dim[i];               // 第二幕：卖场固定灭掉两盏，留一片暗区
+      var dead = (!!G.dim && G.dim[i]) || dark(pl);               // 第二幕：卖场固定灭掉两盏，留一片暗区
       var mk = pl.userData.mktDim || 1;                                        // 新翼照明故障时整体变暗（js/market.js）
       pl.intensity = (off || dead) ? 0 : pl.userData.base * f * mk;
       var pc = W.panels[i].color; pc.setScalar(off ? 0.03 : dead ? 0.05 : (0.3 + 0.7 * f) * mk);
       if (red > 0) { pc.g *= 1 - red * 0.85; pc.b *= 1 - red * 0.9; }
       tintColor(pl.color, pl.userData.col, red, cold);
     });
-    L.fridge.forEach(function (pl) { pl.intensity = off ? 0 : pl.userData.base * f; tintColor(pl.color, pl.userData.col, red * 0.6, cold); });
+    L.fridge.forEach(function (pl) { pl.intensity = (off||dark(pl)) ? 0 : pl.userData.base * f; tintColor(pl.color, pl.userData.col, red * 0.6, cold); });
     W.fridgeGlow.color.setScalar(off ? 0.02 : 0.5 + 0.4 * f);
-    L.back.intensity = off ? 0 : L.back.userData.base * f * rear; tintColor(L.back.color, L.back.userData.col, red * 0.5, cold);
-    L.counter.intensity = off ? 0 : L.counter.userData.base * f; tintColor(L.counter.color, L.counter.userData.col, red, cold);
+    L.back.intensity = off||dark(L.back) ? 0 : L.back.userData.base * f * rear; tintColor(L.back.color, L.back.userData.col, red * 0.5, cold);
+    L.counter.intensity = off||dark(L.counter) ? 0 : L.counter.userData.base * f; tintColor(L.counter.color, L.counter.userData.col, red, cold);
     W.panelCounter.color.setScalar(off ? 0.03 : 0.3 + 0.7 * f);
     W.backBulb.color.setScalar(off ? 0.03 : 0.4 + 0.6 * f * rear);
-    var roff = off || !G.restLight;
+    var roff = off || dark(L.rest) || !G.restLight;
     L.rest.intensity = roff ? 0 : L.rest.userData.base * f; tintColor(L.rest.color, L.rest.userData.col, red, cold);
     W.restPanel.color.setScalar(roff ? 0.03 : 0.3 + 0.7 * f);
     // 猎杀时把环境光也染成暗红并跟着脉动：仓库那种没有应急灯直射的角落也能看清轮廓
     L.amb.color.setHex(hunt ? 0x8a2018 : 0x8fa3c4);
-    L.amb.intensity = G.blackout ? 0.05 : (hunt ? 0.13 + 0.07 * Math.sin(G.t * 2.1) : 0.1);
+    L.amb.intensity = nightOut ? 0.063 : G.blackout ? 0.05 : (hunt ? 0.13 + 0.07 * Math.sin(G.t * 2.1) : 0.1);
     var hunter = hunt && G.hunt.h.group.position;
     var interference = hunter ? clamp(1 - Math.hypot(hunter.x - P.x, hunter.z - P.z) / 7, 0, 1) : 0;
     var flashFlicker = Math.sin(G.t * 52) * Math.sin(G.t * 17) > 0.45 ? 1 - interference * 0.92 : 1;
@@ -1984,11 +1986,11 @@
     // 仓库的灯：坏的两盏不亮，接触不良的那盏自己一明一灭；被第五具"掐掉"的那盏永远黑着
     var wf = (Math.sin(G.t * 13) > 0.2 && Math.sin(G.t * 2.3) > -0.6) ? 1 : 0.12, wi = 0;
     W.whFix.forEach(function (fx, i) {
-      var on = !off && fx[2] > 0 && !G.whDead[i], k = on ? (fx[2] === 2 ? wf * f : f) : 0;
+      var on = !off && !NS.director.darkAt(fx[0],fx[1]) && fx[2] > 0 && !G.whDead[i], k = on ? (fx[2] === 2 ? wf * f : f) : 0;
       W.whPanels[i].color.setScalar(on ? 0.25 + 0.75 * k : 0.03);
       if (fx[2] > 0) { var wl = L.wh[wi]; wl.intensity = wl.userData.base * k; tintColor(wl.color, wl.userData.col, red, cold); wi++; }
     });
-    L.whFill.forEach(function (pl) { pl.intensity = off ? 0 : pl.userData.base * f; tintColor(pl.color, pl.userData.col, red, cold); });
+    L.whFill.forEach(function (pl) { pl.intensity = off||dark(pl) ? 0 : pl.userData.base * f; tintColor(pl.color, pl.userData.col, red, cold); });
     NS.surf.whMats.forEach(function (m) { m.emissive.setScalar(off ? 0 : 0.09); });   // 仓库材质的补光，停电时全灭
     // 后仓吊灯一直在晃，后门虚开后来风，晃得更凶
     var sw = (G.rearState === 'ajar' ? 0.17 : 0.05) * Math.sin(G.t * 1.4);
@@ -2002,7 +2004,7 @@
     if (W.exitSign && W.exitSign.material.map !== exitMap) {
       W.exitSign.material.map = exitMap; W.exitSign.material.needsUpdate = true;
     }
-    var emergencyOn = G.blackout || hunt;
+    var emergencyOn = G.blackout || hunt || nightOut || ms.night && ms.run.flags.exitReady;
     L.emg.forEach(function (pl, i) {
       var k = emergencyOn ? (0.62 + 0.3 * Math.sin(G.t * 2.1 + i * 1.7)) : 0;
       pl.intensity = k * pl.userData.base;

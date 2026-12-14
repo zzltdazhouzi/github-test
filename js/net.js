@@ -747,6 +747,10 @@
       sendPacket({ t: 'hit_credit', to: id, targetId: id, hitType: hit.type, label: hit.label, sausage: sausage });
     },
     damagePeer: damagePeer,
+    healPeer:function(id,amount){
+      var p=st.peers[id];
+      if(st.isHost&&p&&!p.downed&&amount>0)p.hp=Math.min(100,p.hp+amount);
+    },
     publishState: publishState,
     rescueNearest: rescueNearest,
     nearestDownedPeer: nearestDownedPeer,

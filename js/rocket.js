@@ -596,6 +596,8 @@
     if (!S.met && distP() < 4.2 && host.clearWalk(S.x, S.z, host.P.x, host.P.z, 0.05, true)) {
       S.met = true; S.metT = t; R.hudDirty = true;          // 第一次见面有明确记忆（走近看见它就算相遇，不强制对话）
     }
+    var n=NS.modes.state().night;
+    if(n&&NS.time.state.day===2&&!n.done.meet)return;
     if (S.intel && t > S.intel.until) S.intel = null;          // 过期就撤下，不留幽灵情报
     var obs = perceive();
     noteIntel(obs);
@@ -688,11 +690,14 @@
   function update(dt) {
     if (!host) return;
     if (model) model.group.visible = enabledTonight();
+    if (!enabledTonight() && !R.mutedShift) { audio.musicStop(); R.mutedShift=true; host.setRadioDuck(0); }
+    if (R.mutedShift && enabledTonight()) { R.mutedShift=false; if (S.mode==='dance') audio.musicStart(MAP.spots.dance.speaker); }
     if (speaker) speaker.visible = enabledTonight();
     if (!enabledTonight()) {
       if (R.hudDirty) { paintHud(); R.hudDirty=false; }
       return;
     }
+    if (NS.net.isGuestMatch()) { animate(dt); INT.pos.set(S.x,0.7,S.z);return; }
     audio.preload();
     var on = visibleOnScreen();
     R.visT = on ? 0 : R.visT + dt;
@@ -773,6 +778,12 @@
   }
 
   NS.Rocket = {
+    available:enabledTonight,
+    guide:function(stand){
+      if(!enabledTonight()||S.mode==='flee'||S.mode==='mischief'||S.mode==='shout')return false;
+      planTo(stand[0],stand[1]);setMode('wander');S.stayUntil=now()+13;return true;
+    },
+    mischief:function(){return enabledTonight()&&S.mode!=='mischief'&&startMischief();},
     init: init, update: update, snapshot: snapshot, restore: restore, onOver: onOver, onPause: onPause,
     onTaskDone: onTaskDone, monsterLine: monsterLine, afterRescue: afterRescue,
     /* 调试 / 自动化验证用 */

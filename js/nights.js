@@ -56,6 +56,45 @@
       }
       return pending;
     }
+    function extras() {
+      if(!live()||st.act!==1)return [];
+      var n=st.night,x=n.director,out=[];
+      if(x&&x.offer&&now()<x.offer.expires)out.push(Object.assign({optional:true,pay:x.offer.kind==='relief'?0:2},x.offer));
+      if(NS.market.broken('light'))out.push({optional:true,id:'relay_'+(x&&x.counts.fault||0),kind:'relay',label:'提前恢复西排照明',at:'breaker2',hold:2.4});
+      if(day()>=3&&now()>=(n.cartReady||0))out.push({optional:true,id:'rattle',kind:'cart',label:'推空车制造动静',at:'cart',hold:0});
+      if(day()>=4&&now()>=(n.extReady||0))out.push({optional:true,id:'shelter',kind:'shelter',label:'拉下防火帘 · 甩开追兵',at:'fire',hold:0.65});
+      if(day()>=4&&!n.done.sip&&st.hp<100)out.push({optional:true,id:'sip',kind:'sip',label:'洗脸提神 · 恢复 18 心态',at:'wcSink',hold:1.5});
+      return out;
+    }
+    function extraKey(n){
+      return n&&n.director?[n.director.revision,!!n.director.offer,NS.market.broken('light'),n.cartReady>now(),n.extReady>now(),st.hp<100].join('/'):'';
+    }
+    function auxiliary(t,actor) {
+      var n=st.night,x=n.director;
+      if(t.kind==='relay') {NS.market.repair('light','mj');host.A.powerUp();}
+      if(t.kind==='cart'){
+        n.cartReady=now()+18;host.A.thud();NS.market.noise(actor.x,actor.z,18,6,'cart');
+        host.toast('车轮响了，附近的人会来检查。');
+      }
+      if(t.kind==='shelter'){
+        n.extReady=now()+55;
+        n.curtainUntil=now()+9;
+        NS.npc.list().forEach(function(a){
+          if(!a.st.pursuing&&!a.st.warning)return;
+          a.st.pursuing=false;a.st.warning=0;a.alert=false;a.mem.seen={};
+          NS.npcApi.cd(a,'reset',9);
+        });
+        host.A.slide();host.toast('防火帘挡住了视线 · 9 秒');
+      }
+      if(t.kind==='sip'||t.kind==='relief') {
+        if(actor.id&&actor.id!=='mj')NS.net.healPeer(actor.id,t.kind==='sip'?18:25);
+        else NS.modes.healPlayer(t.kind==='sip'?18:25);
+        host.toast('稍微缓过来了。');
+      }
+      if(t.kind==='lost'){link('neighbor',2);note('袋子拿到了！下次有事我叫你。','林姐');}
+      if(x&&x.offer&&x.offer.id===t.id)NS.nightEvents.clearOffer(x);
+    }
+
     function focus() {
       var items = choices();
       if (items.length) return items[selected % items.length];
@@ -120,8 +159,8 @@
     function bind(t) {
       var s = M.stations[t.at];
       var obj = {
-        pos:new host.THREE.Vector3().fromArray(s.point), key:'E', prio:10, range:3.45, rangeMul:1, angle:1.1,
-        enabled:function () { return live() && !prompt; },
+        pos:new host.THREE.Vector3().fromArray(s.point), key:'E', prio:t.optional?4:10, range:3.45, rangeMul:1, angle:1.1,
+        enabled:function () { return live() && !prompt && (!t.expires||t.expires>now()); },
         near:function () { return reachable(host.P,t.at); },
         label:function () { return '<b>E</b> ' + (t.hold ? '按住 · ' : '') + t.label; },
         act:function () { open(t); },
@@ -134,19 +173,24 @@
     function objectFX() {
       var n = st.night;
       NS.market.showCargo(n.cargo.length > 0 && !st.run.flags.trolley);
+      NS.market.showSpill('aisleSpill',!!(n.director&&n.director.offer&&n.director.offer.kind==='leak'));
       NS.market.showSpill('freshSpill',day() === 1 && !!n.done.fill && !n.done.mop);
     }
     function refresh(force) {
       var n = st.night;
-      var id = active() ? [day(),n.seq,n.page,n.closed,st.act].join('.') : '';
+      var id = active() ? [day(),n.seq,n.page,n.closed,st.act,extraKey(n)].join('.') : '';
       if (!force && id === lastKey) return;
-      lastKey = id; selected = 0; clearInts();
+      var same=!force&&lastKey.split('.').slice(0,5).join('.')===id.split('.').slice(0,5).join('.');
+      lastKey = id;
+      if(same){ interactions.forEach(host.delInt);interactions.length=0; }
+      else { selected = 0; clearInts(); }
       document.body.classList.toggle('night-mode',active());
       $('shift-close').hidden = !active() || !n.closed;
       if (!active()) return;
       loadSteps(); objectFX();
       var list = choices();
-      list.forEach(bind);
+      list.concat(extras()).forEach(bind);
+      if(same)return;
       if (list.length) {
         lastText = taskLabel(list[0]);
         host.removeTask('shift_job');
@@ -196,6 +240,7 @@
     }
     function apply(t, actor) {
       var n = st.night, r = st.run;
+      if(t.optional)auxiliary(t,actor);
       if (t.flag) r.flags[t.flag] = true;
       if (t.unlock) r.unlock[t.unlock] = true;
       if (t.cargo) n.cargo.push(t.cargo);
@@ -223,7 +268,7 @@
     }
     function perform(actor, id, seq, answer, channel) {
       if (guest() || !live() || st.act !== 1 || seq !== st.night.seq || host.G.paused || host.G.caughtBy) return false;
-      var n = st.night, t = choices().find(function (v) { return v.id === id; });
+      var n = st.night, t = choices().concat(extras()).find(function (v) { return v.id === id; });
       if (!t || !reachable(actor,t.at) || (t.camera && channel !== t.camera)) return false;
       if (t.drop && !n.cargo.includes(t.drop)) return false;
       if (t.options) {
@@ -235,8 +280,9 @@
         return reject(actor,t.wrong || ('保护器跳开，已通电的分路保留。顺序是 ' + t.sequence));
       }
       if (t.cost && !NS.market.spend(t.cost,t.label)) return reject(actor,'辣条不够，换一种办法。');
-      n.done[t.id] = true; n.seq++; n.changed = now();
+      n.done[t.id] = true; n.seq++; if(!t.optional)n.changed = now();
       n.actionLog.push({ id:t.id, by:actor.id || 'mj', sec:Math.round(now()-n.started) });
+      if(n.actionLog.length>64)n.actionLog.shift();
       while (n.page < steps.length && !left().length) n.page++;
       apply(t,actor); host.A.click();
       refresh(true);
@@ -281,7 +327,7 @@
       document.body.classList.remove('night-mode');
       $('clocksub').textContent = '67超市 · 夜班暴走';
     }
-    return { active:active, begin:begin, tick:tick, reset:reset, focus:focus, choices:choices, perform:perform, near:reachable,
+    return { active:active, begin:begin, tick:tick, reset:reset, focus:focus, choices:choices, extras:extras, perform:perform, near:reachable,
       input:input, watch:watch, link:link, note:note, refresh:refresh, cancel:clearDialog, choosing:function () { return !!prompt; },
       title:function () { return book.titles[day()]; }, stepCount:function () { return steps.length; },
       save:save, readSave:function () { return readSave() || readSave(true); } };

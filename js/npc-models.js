@@ -1271,6 +1271,56 @@
   }
 
   /* ==================== 达里奥：灰色半透明人形剪影（原梗未核实，不编造任何外形特征） ==================== */
+  // 日常顾客沿用同一套关节、步态与受击反馈。布袋挂右手，抬臂时提到收银台上。
+  function shopper(courier) {
+    var J = skeleton({hipY:0.89,hipW:0.09,thigh:0.43,shin:0.41,shoulderW:0.206,shoulderY:0.5,upper:0.284,fore:0.25,headY:0.69});
+    var T=J.torso,H=J.head,skin=mat({color:courier?0xb67956:0xd6a17d}), jacket=mat({color:courier?0xe59f27:0x356762});
+    var hair=mat({color:0x281e21}), jeans=mat({color:courier?0x273244:0x49424e}), trim=mat({color:0xe7dcbc});
+    var seam=mat({color:0x131c29}), bag=mat({color:courier?0x494035:0xc84937});
+    cyl(T,0.232,0.201,0.46,12,jacket,0,0.30,0).scale.z=0.64;
+    cyl(T,0.196,0.214,0.113,12,jeans,0,0.043,0).scale.z=0.63;
+    cyl(T,0.081,0.072,0.141,10,skin,0,0.573,0);
+    cyl(T,0.14,0.2,0.082,12,jacket,0,0.545,0).scale.z=0.71;
+    box(T,0.014,0.418,0.009,trim,0,0.317,0.143);
+    box(T,0.07,0.07,0.016,trim,0.105,0.41,0.126).rotation.y=0.46;
+    sph(H,0.122,skin,0,0,0,12,10).scale.set(0.9,1.22,0.95);
+    sph(H,0.128,hair,0,0.057,-0.025,12,9).scale.set(0.95,0.87,1.01);
+    sph(H,0.021,skin,0,-0.021,0.106).scale.set(0.7,1.3,0.95);
+    box(H,0.042,0.005,0.007,bag,0,-0.063,0.104);
+    if(courier){
+      cyl(H,0.101,0.135,0.064,12,jacket,0,0.111,0);
+      box(H,0.197,0.013,0.101,jacket,0,0.079,0.13);
+    }else{
+      sph(H,0.08,hair,0,0.083,-0.139);
+      cyl(T,0.114,0.127,0.066,12,bag,0,0.56,0);
+      box(T,0.063,0.211,0.044,bag,-0.052,0.476,0.134).rotation.z=0.15;
+    }
+    [-1,1].forEach(function(sd){
+      var s=sd<0?'L':'R';
+      sph(H,0.017,skin,sd*0.108,-0.011,0).scale.y=1.55;
+      sph(H,0.01,hair,sd*0.046,0.013,0.102).scale.y=0.79;
+      box(H,0.044,0.009,0.012,hair,sd*0.045,0.039,0.101).rotation.y=sd*0.4;
+      seg(J['leg'+s],0.095,0.068,0.439,jeans,10);
+      seg(J['knee'+s],0.068,0.053,0.392,jeans,10);
+      sph(J['foot'+s],0.07,seam,0,0.005,0.045).scale.set(0.89,0.73,1.91);
+      box(J['foot'+s],0.112,0.018,0.217,trim,0,-0.044,0.045);
+      sph(J['arm'+s],0.084,jacket,0,-0.018,0);
+      seg(J['arm'+s],0.084,0.067,0.298,jacket,10);
+      seg(J['elbow'+s],0.067,0.05,0.242,jacket,10);
+      cyl(J['elbow'+s],0.052,0.05,0.038,10,trim,0,-0.217,0);
+      sph(J['hand'+s],0.05,skin,0,-0.044,0).scale.set(0.72,1.24,0.89);
+      box(J.handR,0.013,0.172,0.015,bag,0.02,-0.142,sd*0.083);
+    });
+    box(J.handR,0.145,0.236,0.266,bag,0.031,-0.34,0);
+    box(J.handR,0.148,0.041,0.269,trim,0.031,-0.283,0);
+    var pose=humanPose({thigh:0.43,shin:0.41,
+      walk:{ref:1.4,amp:0.39,knee:0.65,bob:0.019,lean:0.03,twist:0.06,swing:0.32,elbow:0.18},
+      run:{ref:3.2,amp:0.55,knee:1.05,bob:0.035,lean:0.15,twist:0.1,swing:0.55,elbow:0.5}}, {});
+    return model(J,{height:1.73,radius:0.32,blob:0.33,parts:joints(J),pose:pose,
+      apply:function(p,s){p.armR*=0.34; p.elbowR*=0.6;applyHuman(J,p,s);}});
+  }
+
+
   function buildDario() {
     var M = mat({ color: 0x8c8d90, transparent: true, opacity: 0.45, depthWrite: false });
     var J = skeleton({ hipY: 0.9, hipW: 0.09, thigh: 0.43, shin: 0.41, shoulderW: 0.25, shoulderY: 0.54, upper: 0.29, fore: 0.26, headY: 0.72 });
@@ -1415,6 +1465,8 @@
     strange: function () { return buildStrange(); },
     clown: function () { return buildClown(); },
     antman: function () { return buildAntman(); },
+    neighbor: function () { return shopper(false); },
+    courier: function () { return shopper(true); },
     dario: function () { return buildDario(); },
     player: function (skin) { return buildPlayer(skin); },
     skins: PLAYER_SKINS

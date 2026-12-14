@@ -24,9 +24,15 @@
 
   function level() {
     var ms = NS.modes && NS.modes.state ? NS.modes.state() : null;
-    if (!ms || !ms.active || ms.mode !== 'story') return 0;
+    if (!ms || !ms.active || ms.mode === 'endless') return 0;
     if (host.G.hunt || host.G.invHunt || ms.boss.on) return 0;      // 猎杀 / Boss 自己就有脚步和音乐，不叠
     if (ms.hasGun || ms.act >= 3) return 0;
+    if (ms.night) {
+      var d=NS.time.state.day,x=ms.night.director;
+      if (ms.night.closed || d<2) return 0;
+      return Math.min(0.96, [0,0,0.26,0.33,0.57,0.59,0.63,0.72][d]+(x?x.heat*0.032:0)+
+        (NS.director.darkAt(host.P.x,host.P.z)?0.13:0)+(ms.hp<40?0.22:0));
+    }
     if (NS.director && NS.director.active && NS.director.active()) return 0;
     return ms.act === 1 ? 0.3 : 0.85;
   }
@@ -53,6 +59,7 @@
         var n = M.nodes[names[i]], dx = n[0] - P.x, dz = n[1] - P.z, d = Math.hypot(dx, dz);
         if (d < 6 || d > (pass === 0 ? 19 : 15)) continue;
         if (pass === 0 && host.clearWalk(n[0], n[1], P.x, P.z, 0.04, false)) continue;   // 第一轮：必须在视线之外
+        if (pass && (dx*bx+dz*bz)/d < 0.15) continue;
         var sp = NS.voice.spatial(n[0], n[1], 22, 0.4);
         if (sp.gain < 0.14) continue;                                                    // 听不见就白演了
         var s = (dx * bx + dz * bz) / d + Math.random() * 0.8;                            // 越在背后分越高
