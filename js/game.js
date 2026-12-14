@@ -2613,7 +2613,7 @@ window.NS.models.ready.then(function startGame() {
     setSpeed: function (s) { time.state.timeScale = s; },
     healSelf: function () {
       G.stam = 1; G.exhausted = false;
-      if (NS.modes && NS.modes.healPlayer) NS.modes.healPlayer(50);
+      if (NS.modes && NS.modes.healPlayer) NS.modes.healPlayer(100);
     },
     failNow: function (by) {
       G.caughtBy = { id: by || 'clown' };

@@ -855,14 +855,14 @@
 
   // Equipment is shared. Each worker carries their own milk, while floor spills are simulated once on the host.
   function gearSnapshot(){
-    return {owned:st.owned,magBonus:st.magBonus,reloadSpeedMul:st.reloadSpeedMul,infiniteAmmo:st.infiniteAmmo,
+    return {owned:st.owned,magBonus:st.magBonus,reloadSpeedMul:st.reloadSpeedMul,infiniteAmmo:st.infiniteAmmo,recoilMul:st.recoilMul,
       trapsLeft:st.trapsLeft,patches:traps.filter(function(t){return !t.used;}).map(function(t){
         return [t.x,t.z,t.until,t.radius,t.opacity];})};
   }
   function applyGear(d){
     var dirty=st.trapsLeft!==d.trapsLeft||st.magBonus!==d.magBonus||st.infiniteAmmo!==d.infiniteAmmo;
     if(st.unlocked && d.magBonus>st.magBonus && !curDef().melee)st.mag+=d.magBonus-st.magBonus;
-    st.trapsLeft=d.trapsLeft;st.magBonus=d.magBonus;st.reloadSpeedMul=d.reloadSpeedMul;st.infiniteAmmo=d.infiniteAmmo;
+    st.trapsLeft=d.trapsLeft;st.magBonus=d.magBonus;st.reloadSpeedMul=d.reloadSpeedMul;st.infiniteAmmo=d.infiniteAmmo;st.recoilMul=d.recoilMul||1;
     st.owned=d.owned.slice();
     if(dirty)updateWeaponHud();
     var matches=function(t,item){return t.x===item[0]&&t.z===item[1]&&t.until===item[2];};
@@ -915,6 +915,10 @@
     fire: fire,
     playRemoteFire: playRemoteFire,
     reload: startReload,
+    needsSupply:function(){
+      var def=curDef();
+      return st.unlocked&&!def.melee&&(st.mag<curMagMax()||st.reserve<def.reserveMax);
+    },
     supply: supplyAmmo,
     unlock: unlockWeapon,
     switchWeapon: switchWeapon,

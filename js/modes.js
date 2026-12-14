@@ -690,7 +690,9 @@
 
   /* ================= 无尽模式：波次、词条与 20s 火箭黑市 ================= */
   function rollAffix() {
-    var list = Story.affixes || [];
+    var list = (Story.affixes || []).filter(function(f){
+      return st.endless.wave%3!==0||!['ducks','wax_floor','poodle_ambush'].includes(f.id);
+    });
     if (!list.length) return null;
     var pick = list[(Math.random() * list.length) | 0];
     st.endless.affix = pick;
@@ -732,8 +734,8 @@
     st.endless.wave = w;
     st.endless.phase = 'combat';
     st.endless.left = 75;
-    rollAffix();
     if (!st.hasGun) { openCage(); pickupGun(); }
+    var modifier=rollAffix();
     var isBossWave = (w % 3) === 0;
     if (isBossWave) {
       startBoss(1 + (w / 3 - 1) * 0.45);
@@ -741,8 +743,15 @@
       if (NS.audio && NS.audio.bgm) NS.audio.bgm('chase');
       var tkW = [];
       ensureEnemyReady('lecturer', { taken: tkW });
-      ensureEnemyReady('poodle', { taken: tkW });
+      var dog=ensureEnemyReady('poodle', { taken: tkW });
       ensureEnemyReady('clown', { taken: tkW });
+      if(modifier && modifier.id==='ducks'){
+        var duck=ensureEnemyReady('duck',{taken:tkW});
+        if(duck)duck.anger=45;
+      }
+      if(dog&&modifier&&modifier.id==='poodle_ambush'){
+        dog.st.ambushing=1;dog.st.spotT=host.now();
+      }
     }
     syncHud();
     host.checkpoint();
@@ -750,6 +759,7 @@
 
   function openEndlessShop() {
     st.endless.phase = 'shop';
+    st.endless.affix = null;
     if (NS.npc) NS.npc.list().forEach(function (a) { if (a.modeOwned) { a.active = false; a.visible = false; if (a.model) a.model.group.visible = false; } });
     st.endless.left = 20;
     if (NS.audio && NS.audio.bgm) NS.audio.bgm('shift');
@@ -761,6 +771,12 @@
     syncHud();
   }
 
+  function stocked(id) {
+    var gear={super:'super_milk',sausage:'sausage_cannon',mop:'mop_melee'};
+    if(id==='shoes')return st.buffs.speedMul>=1.6;
+    if(id==='ammo')return !NS.weapons.needsSupply();
+    return !!gear[id]&&NS.weapons.state().owned.includes(gear[id]);
+  }
   function renderShop() {
     var box = $('shop-items');
     if (!box) return;
@@ -779,8 +795,9 @@
       desc.textContent = it.desc;
       btn.className = 'btn shop-buy';
       btn.dataset.id = it.id;
-      btn.disabled = snacks < it.cost;
-      btn.textContent = it.cost + ' 包兑换';
+      var full=stocked(it.id);
+      btn.disabled = full||snacks < it.cost;
+      btn.textContent = full?'已备齐':it.cost + ' 包兑换';
       btn.addEventListener('click', function () { buyShopItem(it.id); });
       details.append(name, desc);
       row.append(details, btn);
@@ -789,6 +806,7 @@
   }
 
   function buyShopItem(itemId) {
+    if(isGuest()||!st.active||st.mode!=='endless'||st.endless.phase!=='shop'||stocked(itemId))return;
     var items = Story.shopItems || [], item = null;
     for (var i = 0; i < items.length; i++) if (items[i].id === itemId) item = items[i];
     if (!item) return;
@@ -808,14 +826,15 @@
     else if (itemId === 'trap' && NS.weapons) {
       var wtp = NS.weapons.state();
       if (wtp) { wtp.trapsLeft = (wtp.trapsLeft || 0) + 2; NS.weapons.syncHud(); }
-      NS.weapons.placeTrap();
     }
     else if (itemId === 'shoes') st.buffs.speedMul = Math.min(1.6, st.buffs.speedMul + 0.16);
     else if (itemId === 'heal') {
       st.buffs.armor += 1;
       NS.net.protectCrew(1);
+      NS.net.treatCrew();
       if (host && host.healSelf) host.healSelf();
     }
+    if(NS.net&&NS.net.inMatch())NS.net.publishState();
     if (host && host.toast) host.toast('黑市成交：' + item.name);
     renderShop();
   }
@@ -1008,6 +1027,9 @@
       if (st.mode !== 'endless') return st.act === 2 || st.act === 4;
       return st.endless.phase === 'combat';
     },
+    waveAffix: function () {
+      return st.active&&st.mode==='endless'&&st.endless.phase==='combat'&&st.endless.affix?st.endless.affix.id:'';
+    },
     speedMul: function () {
       var m = st.buffs.speedMul;
       if (st.endless.affix && st.endless.affix.id === 'nitro') m *= 1.18;
@@ -1056,6 +1078,7 @@
     applySnapshot: function (snap) {
       if (!snap) return;
       var prevAct = st.act, prevBoss = st.boss.on, prevScooter = st.scooterOn;
+      var prevWave=st.mode==='endless'&&st.endless.affix ? st.endless.wave : 0;
       st.active = !!snap.active;
       st.mode = snap.mode || st.mode;
       st.run = snap.run || null;
@@ -1080,6 +1103,11 @@
         st.endless.left = snap.endless.left || 0;
         st.endless.affix = snap.endless.affix || null;
         st.endless.score = snap.endless.score || 0;
+        if(st.mode==='endless'&&st.endless.affix&&prevWave!==st.endless.wave){
+          var affix=st.endless.affix, gear=NS.weapons.state();
+          host.toast('本波词条 · '+affix.name+'　'+affix.desc);
+          if(affix.id==='thanos'&&gear.mag>2){gear.mag-=2;NS.weapons.syncHud();}
+        }
       }
       if (st.night){nights.refresh(false);NS.audio.bgm(nights.music());}
       if ((st.mode === 'story' || (st.night && st.act > 1)) && (st.act !== prevAct || !host.pending('net_act'))) {

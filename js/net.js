@@ -502,13 +502,13 @@
     return true;
   }
 
-  function releasePatient(target,boarding) {
+  function releasePatient(target,boarding,clinic) {
     if(!target.downed)return;
     var local=target===st, value=boarding?35:20;
     var cost=boarding?0:Math.min(NS.market.wallet(),2);
     if(cost)NS.market.spend(cost,'代班救援');
     target.downed=false;target.rescueUntil=0;
-    var tip=boarding?'同伴把你拉上了车':'值班员把你扶起来了 · 扣除 '+cost+' 包班费';
+    var tip=clinic?'值班医务包 · 同伴扶你起来了':boarding?'同伴把你拉上了车':'值班员把你扶起来了 · 扣除 '+cost+' 包班费';
     if(local){
       setLocalHp(value);st.downedLeft=0;
       NS.modes.state().invulnUntil=host.now()+3;host.toast(tip);
@@ -808,6 +808,15 @@
       if(!st.isHost||!st.matchId)return;
       releasePatient(st,true);
       Object.values(st.peers).forEach(function(p){releasePatient(p,true);});
+    },
+    treatCrew:function(){
+      if(!st.isHost||!st.matchId)return;
+      releasePatient(st,true,true);
+      Object.values(st.peers).forEach(function(p){
+        releasePatient(p,true,true);
+        p.hp=100;
+        crew.reply(p.id,'黑市医务包 · 心态恢复，领到一件围裙');
+      });
     },
     protectCrew:function(n){
       if(st.isHost)Object.values(st.peers).forEach(function(p){p.armor=(p.armor||0)+n;});

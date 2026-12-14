@@ -115,9 +115,17 @@
   /* 沿路径走一步。返回 'arrived' / 'moving' / 'blocked' */
   function step(a, speed, dt) {
     if (!a.path) return 'arrived';
+    var affix=a.modeOwned&&NS.modes.waveAffix();
+    if(affix==='nitro'&&a.id!=='clown')speed*=1.18;
+    if(affix==='poodle_ambush'&&a.id==='poodle')speed*=1.27;
     while (a.pathI < a.path.length) {
       var t = a.path[a.pathI], dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz);
       if (d < 0.14) { a.pathI++; continue; }
+      if(affix==='wax_floor'&&speed>2.35&&time>(a.st.gripAt||0)&&Math.abs(angDiff(Math.atan2(dx,dz),a.yaw))>1.05){
+        a.st.gripAt=time+9;a.slipUntil=time+1.25;
+        emit('npc:slip',{id:a.id,x:a.x,z:a.z});
+        return 'moving';
+      }
       var st = Math.min(d, speed * dt), nx = a.x + dx / d * st, nz = a.z + dz / d * st;
       if (!walk(a.x, a.z, nx, nz, Math.min(0.28, a.radius * 0.85))) {
         a.stuck += dt;
